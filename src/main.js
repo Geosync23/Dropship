@@ -154,7 +154,17 @@ function down(e) {
   const P = G.player; if (!P || !P.control || P.dead) return null;
   const x = e.clientX, y = e.clientY, now = performance.now();
   if (G.nadeMode) { G.nadeMode = false; setRay(x, y); const gp = groundPoint(_d); if (gp) P.grenade(gp); return null; }
-  if (P.inCover) { aimAt(x, y, false); return { mode: 'fire', t: 0 }; }
+  ui.movePrompt();
+  if (P.inCover) {
+    // tapping a different piece of cover (with no hostile under the finger) offers a cover-to-cover move; holding still fires at it
+    const cu = findTarget(x, y, Math.max(44, Math.min(innerWidth, innerHeight) * 0.085) * 1.7) ? null : coverUnder(x, y);
+    if (cu && cu.cover !== P.slot.cover) {
+      const p = { mode: 'ask', x, y, cu, t: 0 };
+      p.timer = setTimeout(() => { if (p.mode === 'ask') { p.mode = 'fire'; aimAt(p.x, p.y, false); } }, 260);
+      return p;
+    }
+    aimAt(x, y, false); return { mode: 'fire', t: 0 };
+  }
   const cu = coverUnder(x, y);
   if (cu && lastTap.cover === cu.cover && now - lastTap.t < 550) { lastTap.cover = null; P.orderCover(cu.cover, cu.point); return { mode: 'cover' }; }
   lastTap = { cover: cu ? cu.cover : null, t: now };
@@ -168,12 +178,17 @@ function bindInput() {
   canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.init(); const p = down(e); if (p) pointers.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } });
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId); if (!p) return; const now = performance.now();
+    if (p.mode === 'ask') { if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 26) return; clearTimeout(p.timer); p.mode = 'fire'; }
     if (p.mode === 'fire') { if (now - p.t < 60 || !G.player.inCover) return; p.t = now; aimAt(e.clientX, e.clientY, true); return; }
     if (p.mode !== 'move' || G.player.slot) return; if (now - p.t < 90) return; p.t = now;
     setRay(e.clientX, e.clientY); const gp = groundPoint(_d); if (!gp) return;
     gp.x = clamp(gp.x, ARENA.minX + 0.4, ARENA.maxX - 0.4); gp.z = clamp(gp.z, ARENA.minZ + 0.4, ARENA.maxZ - 0.4); G.player.orderMove(gp);
   });
-  const up = (e) => { const p = pointers.get(e.pointerId); pointers.delete(e.pointerId); if (p && p.mode === 'fire') G.player?.releaseFire(); };
+  const up = (e) => {
+    const p = pointers.get(e.pointerId); pointers.delete(e.pointerId); if (!p) return;
+    if (p.mode === 'fire') G.player?.releaseFire();
+    if (p.mode === 'ask') { clearTimeout(p.timer); if (e.type === 'pointerup') ui.movePrompt(p.x, p.y, () => G.player.orderCover(p.cu.cover, p.cu.point)); }
+  };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('keydown', (e) => { if (e.key === 'r') G.player?.reload(); if (e.key === 'g') { G.nadeMode = true; } });

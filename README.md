@@ -14,6 +14,7 @@ npm run build    # -> dist/index.html
 - **Double-tap cover** – walk there and lock in. Once locked, only the **Leave cover** button releases you.
 - **In cover, touch and hold** – full-auto fire; the aim follows your finger, snapping to a hostile near it, otherwise raking the spot
   under it. A quick tap squeezes off a short burst.
+- **In cover, tap another piece of cover** – a **Move to cover** prompt appears; confirm and the trooper runs cover to cover and locks in again
 - **Frag** then tap the ground – throw a grenade · **Reload** – reload early
 - Intro: Open bay doors → Deploy ropes → Descend
 

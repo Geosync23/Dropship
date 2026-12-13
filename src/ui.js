@@ -11,13 +11,18 @@ export const ui = {
     this.el.action.addEventListener('click', () => { const cb = this.actionCb; if (!cb) return; this.clearAction(); audio.click(); cb(); });
     this.el.reload.addEventListener('click', () => G.player?.reload());
     this.el.cover.addEventListener('click', () => { const P = G.player; if (P && P.slot) P.toggleCover(); });
-    this.el.toast = $('toast');
+    this.el.toast = $('toast'); this.el.mv = $('moveprompt');
+    this.el.mv.addEventListener('click', () => { const cb = this.mvCb; this.movePrompt(); if (cb) { audio.click(); cb(); } });
     this.el.nade.addEventListener('click', () => { if (G.player && G.player.grenades > 0 && G.player.control) { G.nadeMode = !G.nadeMode; audio.click(); } });
     for (let i = 0; i < 4; i++) { const d = document.createElement('div'); d.className = 'callout'; this.el.calls.appendChild(d); this.callouts.push({ d, t: 0, ch: null }); }
   },
   holdRing(x, y, ms) {
     const h = this.el.hold; h.style.animation = 'none'; h.style.display = 'none'; if (x === undefined) return;
     h.style.left = x + 'px'; h.style.top = y + 'px'; h.style.display = 'block'; void h.offsetWidth; h.style.animation = `holdfill ${ms}ms linear forwards`;
+  },
+  movePrompt(x, y, cb) {
+    const m = this.el.mv; this.mvCb = cb || null; if (!cb) { m.style.display = 'none'; return; }
+    m.style.left = Math.max(80, Math.min(innerWidth - 80, x)) + 'px'; m.style.top = Math.max(70, y - 34) + 'px'; m.style.display = 'block'; this.mvT = 3.5;
   },
   toast(text, dur = 1.8) { const t = this.el.toast; t.textContent = text; t.style.opacity = 1; this.toastT = dur; },
   setAction(text, cb) { this.actionCb = cb; this.el.action.textContent = text; this.el.action.style.display = 'block'; },
@@ -41,6 +46,7 @@ export const ui = {
     const am = P.reloadT > 0 ? '--' : P.ammo; if (am !== this._am) { this._am = am; e.ammo.firstElementChild.textContent = am; e.ammo.classList.toggle('low', P.ammo <= 10); }
     if (P.grenades !== this._gr) { this._gr = P.grenades; e.nade.lastElementChild.textContent = P.grenades; }
     const cv = !!P.slot && !P.dead; if (cv !== this._cv) { this._cv = cv; e.cover.style.display = cv ? 'block' : 'none'; }
+    if (this.mvT > 0) { this.mvT -= rdt; if (this.mvT <= 0 || P.dead) this.movePrompt(); }
     if (this.toastT > 0) { this.toastT -= rdt; if (this.toastT <= 0) e.toast.style.opacity = 0; }
     e.nade.classList.toggle('armed', !!G.nadeMode); e.reload.classList.toggle('armed', P.reloadT > 0);
     const n = G.enemies.filter((x) => !x.dead).length; if (n !== this._n) { this._n = n; e.foes.innerHTML = n ? `Hostiles <b>${n}</b>` : ''; }
