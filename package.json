@@ -1,0 +1,31 @@
+{
+  "name": "dropship",
+  "version": "1.0.0",
+  "description": "Dropship - isometric physics-driven cover shooter prototype",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Geosync23/Dropship.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Geosync23/Dropship/issues"
+  },
+  "homepage": "https://github.com/Geosync23/Dropship#readme",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "private": true,
+  "type": "module"
+}

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DROPSHIP — Combat Prototype</title>
+<meta name="claude:search" content="Dropship is a playable isometric 3D cover-shooter prototype for touchscreens. You open a hovering dropship's bay doors, fast-rope into a run-down near-future city street, then tap cover to move and tap enemies to shoot while an armored vehicle unloads a hostile squad. Everything is physics driven: ragdolls, destructible cover, debris, explosive barrels and grenades. Also known as a real-time tactics action game or touch cover shooter.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #15171a; color: #e8e6df; font-family: "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #hud { position: fixed; inset: 0; pointer-events: none; text-transform: uppercase; letter-spacing: 0.12em; }
+  #hud button { pointer-events: auto; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  #top { position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: 12px; text-shadow: 0 1px 3px #000; }
+  #hpwrap { width: min(34vw, 230px); }
+  #hpbar { height: 10px; margin-top: 4px; background: rgba(10,12,14,0.6); border: 1px solid rgba(255,255,255,0.35); transform: skewX(-18deg); }
+  #hpbar i { display: block; height: 100%; width: 100%; background: #35d6ff; transition: width .12s; }
+  #obj { text-align: center; flex: 1; font-weight: bold; opacity: .9; }
+  #foes { text-align: right; min-width: 90px; }
+  #foes b { font-size: 20px; color: #ff6a4a; }
+  #banner { position: absolute; top: 13%; left: 0; right: 0; text-align: center; opacity: 0; transition: opacity .35s; text-shadow: 0 2px 10px #000; }
+  #banner.on { opacity: 1; }
+  #banner h2 { margin: 0; font-size: clamp(18px, 3.6vw, 34px); letter-spacing: .28em; }
+  #banner p { margin: 6px 0 0; font-size: 13px; opacity: .85; }
+  #action { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%) skewX(-12deg); padding: 16px 30px; font-size: 18px; font-weight: bold; background: rgba(217,100,26,0.92); border: 2px solid #ffd9b0; color: #fff; box-shadow: 0 0 24px rgba(217,100,26,.6); display: none; animation: pulse 1s infinite; }
+  #action:active { background: #fff; color: #d9641a; }
+  @keyframes pulse { 50% { box-shadow: 0 0 44px rgba(255,160,80,.95); } }
+  #br { position: absolute; right: 12px; bottom: 14px; display: none; flex-direction: column; align-items: flex-end; gap: 10px; }
+  #ammo { font-size: 13px; text-shadow: 0 1px 3px #000; }
+  #ammo b { font-size: 34px; }
+  #ammo.low b { color: #ff6a4a; }
+  .btn { min-width: 104px; padding: 13px 14px; background: rgba(16,20,24,0.72); border: 1px solid rgba(255,255,255,0.45); font-size: 14px; font-weight: bold; transform: skewX(-12deg); }
+  #hud .btn:active, #hud .btn.armed { background: #e8e6df; color: #111; }
+  .btn b { color: #ffb040; }
+  #reticle { position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; display: none; border: 2px solid rgba(255,90,60,.9); border-radius: 50%; box-shadow: 0 0 10px rgba(255,60,30,.6); transition: transform .08s; }
+  #reticle::before, #reticle::after { content: ""; position: absolute; background: rgba(255,90,60,.9); }
+  #reticle::before { left: 50%; top: -9px; bottom: -9px; width: 2px; margin-left: -1px; clip-path: polygon(0 0,100% 0,100% 22%,0 22%,0 78%,100% 78%,100% 100%,0 100%); }
+  #reticle::after { top: 50%; left: -9px; right: -9px; height: 2px; margin-top: -1px; clip-path: polygon(0 0,22% 0,22% 100%,0 100%,0 0,78% 0,100% 0,100% 100%,78% 100%,78% 0); }
+  #reticle.hit { transform: scale(1.35); border-color: #fff; }
+  #reticle.head { transform: scale(1.7); border-color: #ffd040; }
+  #vig { position: absolute; inset: 0; box-shadow: inset 0 0 120px 30px rgba(200,20,10,.85); opacity: 0; transition: opacity .5s; }
+  .callout { position: absolute; transform: translate(-50%, -100%); padding: 2px 7px; font-size: 11px; font-weight: bold; background: rgba(120,20,12,.85); border-left: 3px solid #ff5a3a; white-space: nowrap; opacity: 0; transition: opacity .2s; }
+  #hint { position: absolute; left: 12px; bottom: 14px; font-size: 11px; line-height: 1.7; opacity: .75; text-shadow: 0 1px 3px #000; max-width: 46vw; display: none; }
+  .overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: radial-gradient(ellipse at center, rgba(20,24,28,.72), rgba(8,9,10,.95)); text-transform: uppercase; letter-spacing: .14em; padding: 20px; }
+  .overlay h1 { margin: 0; font-size: clamp(40px, 11vw, 96px); letter-spacing: .3em; padding-left: .3em; font-style: italic; }
+  .overlay h1 span { color: #d9641a; }
+  .overlay p { max-width: 520px; font-size: 13px; line-height: 1.9; opacity: .85; }
+  .overlay .go { margin-top: 18px; padding: 16px 34px; font: inherit; font-size: 18px; font-weight: bold; letter-spacing: .2em; color: #fff; background: #d9641a; border: 2px solid #ffd9b0; transform: skewX(-12deg); }
+  #end { display: none; }
+  #err { position: fixed; left: 8px; top: 8px; right: 8px; color: #ff8a70; font: 12px monospace; white-space: pre-wrap; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="top"><div id="hpwrap">Vitals<div id="hpbar"><i></i></div></div><div id="obj"></div><div id="foes"></div></div>
+  <div id="banner"><h2></h2><p></p></div>
+  <div id="reticle"></div>
+  <div id="callouts"></div>
+  <div id="vig"></div>
+  <div id="hint">Tap cover &rarr; lock in<br>Tap hostile &rarr; fire &middot; hold for full auto<br>Tap / drag ground &rarr; move</div>
+  <button id="action"></button>
+  <div id="br"><div id="ammo"><b>30</b> / 30</div><button class="btn" id="reload">Reload</button><button class="btn" id="nade">Frag <b>3</b></button></div>
+</div>
+<div class="overlay" id="start"><h1>DROP<span>SHIP</span></h1><p>Combat prototype &middot; cover, physics, destruction<br>Tap cover to lock in &middot; tap hostiles to fire &middot; hold for full auto<br>Drag on the ground to move &middot; nothing you hide behind lasts</p><button class="go" id="go">Deploy</button><p id="loading">Spinning up&hellip;</p></div>
+<div class="overlay" id="end"><h1 id="endT"></h1><p id="endP"></p><button class="go" id="again">Redeploy</button></div>
+<div id="err"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
