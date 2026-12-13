@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G, GROUP, groups, rand, clamp, damp, ARENA } from './g.js';
-import { initPhysics, createWorld, raycast } from './physics.js';
+import { initPhysics, createWorld, raycast, MASK_ALL } from './physics.js';
 import { Nav } from './nav.js';
 import { FX } from './fx.js';
 import { audio } from './audio.js';
@@ -45,7 +45,7 @@ function newGame(quick) {
   ui.objective('Insertion'); ui.combatHud(false); ui.clearAction(); $('end').style.display = 'none';
   if (!quick) ui.banner('SECTOR 9', 'Old Kessler district · 17:42', 3.5);
   focus.set(-28, 6, 0);
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit };
 }
 
 // ---------- intro: ship arrives, doors, ropes, fast-rope ----------
@@ -129,18 +129,15 @@ function moveTo(x, y) {
   for (const s of G.slots) if (!s.dead && s.cover.chunks.length && Math.hypot(s.pos.x - gp.x, s.pos.z - gp.z) < 0.75) { P.orderCover(s.cover, gp); return; }
   P.orderMove(gp);
 }
-// fire control: the aim follows the finger. Near a hostile it snaps to them, otherwise it rakes the spot under the finger.
+// fire control: no lock-on. The aim is the exact 3D point under the finger: the first thing the pixel's ray touches
+// (a body, a crate, a wall, the floor), and rounds go precisely there.
+const notMe = (col) => { const i = G.colliderInfo.get(col.handle); return !(i && i.type === 'char' && (i.ch === G.player.ch || i.ch.dead)); };
+function pixelHit(x, y) { setRay(x, y); return raycast(rc.ray.origin, rc.ray.direction, 300, MASK_ALL, notMe); }
 function aimAt(x, y, retarget) {
-  const P = G.player, base = Math.max(44, Math.min(innerWidth, innerHeight) * 0.085);
-  let t = findTarget(x, y, base * 1.7);
-  if (!t) {
-    setRay(x, y); const hit = raycast(rc.ray.origin, rc.ray.direction, 200, PICK); let pt = hit ? hit.point.clone() : null;
-    if (!pt) { const gp = groundPoint(_d); if (!gp) return; pt = gp.clone(); }
-    if (pt.y < 0.4) pt.y = 0.4;
-    if (Math.hypot(pt.x - P.ch.pos.x, pt.z - P.ch.pos.z) < 1.8) return;
-    const until = G.time + 0.6; t = { alive: () => P.fireHeld || G.time < until, aimPoint: (out) => out.copy(pt) };
-  }
-  P.orderFire(t, true, retarget);
+  const P = G.player, hit = pixelHit(x, y); if (!hit) return;
+  const pt = hit.point.clone(); if (pt.y < 0.05) pt.y = 0.05;
+  if (Math.hypot(pt.x - P.ch.pos.x, pt.z - P.ch.pos.z) < 1.6) return;
+  const until = G.time + 0.5; P.orderFire({ alive: () => P.fireHeld || G.time < until, aimPoint: (out) => out.copy(pt) }, true, retarget);
 }
 function coverUnder(x, y) {
   setRay(x, y); const hit = raycast(rc.ray.origin, rc.ray.direction, 200, PICK);
@@ -157,7 +154,7 @@ function down(e) {
   ui.movePrompt();
   if (P.inCover) {
     // double-tapping a different piece of cover (no hostile under the finger) offers a cover-to-cover move; holding fires at it
-    const cu = findTarget(x, y, Math.max(44, Math.min(innerWidth, innerHeight) * 0.085) * 1.7) ? null : coverUnder(x, y);
+    const ph = pixelHit(x, y), cu = ph && ph.info.type === 'char' ? null : coverUnder(x, y);
     if (cu && cu.cover !== P.slot.cover) {
       const p = { mode: 'ask', x, y, cu, t: 0 };
       p.timer = setTimeout(() => { if (p.mode === 'ask') { p.mode = 'fire'; aimAt(p.x, p.y, false); } }, 260);
@@ -177,7 +174,7 @@ function bindInput() {
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId); if (!p) return; const now = performance.now();
     if (p.mode === 'ask') { if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 26) return; clearTimeout(p.timer); p.mode = 'fire'; }
-    if (p.mode === 'fire') { if (now - p.t < 60 || !G.player.inCover) return; p.t = now; aimAt(e.clientX, e.clientY, true); return; }
+    if (p.mode === 'fire') { if (!G.player.inCover) return; aimAt(e.clientX, e.clientY, true); return; }
     if (p.mode !== 'move' || G.player.slot) return; if (now - p.t < 90) return; p.t = now;
     setRay(e.clientX, e.clientY); const gp = groundPoint(_d); if (!gp) return;
     gp.x = clamp(gp.x, ARENA.minX + 0.4, ARENA.maxX - 0.4); gp.z = clamp(gp.z, ARENA.minZ + 0.4, ARENA.maxZ - 0.4); G.player.orderMove(gp);

@@ -12,8 +12,8 @@ npm run build    # -> dist/index.html
 ## Controls
 - **Tap the ground** – move (drag to steer). You cannot fire in the open.
 - **Take cover / Leave cover button** – the only way in or out. Take cover locks you into the nearest cover (walk up to what you want first).
-- **In cover, touch and hold** – full-auto fire; the aim follows your finger, snapping to a hostile near it, otherwise raking the spot
-  under it. A quick tap squeezes off a short burst.
+- **In cover, touch and hold** – full-auto fire with no lock-on: rounds go to the exact 3D point under your finger (whatever that pixel's
+  ray touches first), and follow it as you drag. A quick tap squeezes off a short burst.
 - **In cover, double-tap another piece of cover** – a **Move to cover** prompt appears; confirm and the trooper runs cover to cover and locks in again
 - **Frag** then tap the ground – throw a grenade · **Reload** – reload early
 - Intro: Open bay doors → Deploy ropes → Descend
