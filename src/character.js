@@ -2,15 +2,26 @@ import * as THREE from 'three';
 import { G, GROUP, groups, rand, clamp, lerp, damp } from './g.js';
 import { RAPIER } from './physics.js';
 
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-const M = (c, r = 0.7, m = 0.25, e) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: Math.min(m, 0.25), ...(e ? { emissive: e, emissiveIntensity: 2.2 } : {}) });
-const PAL = {
-  player: { armor: M(0x8794a6, 0.55, 0.45), suit: M(0x2a2f37, 0.9, 0), accent: M(0xe0701c, 0.6, 0.2), trim: M(0xd9dde2, 0.6, 0.2), visor: M(0x0a2a33, 0.3, 0.5, 0x35d6ff), gun: M(0x15161a, 0.5, 0.6) },
-  enemy: { armor: M(0x9a4632, 0.7, 0.25), suit: M(0x221f1e, 0.95, 0), accent: M(0x2a2523, 0.8, 0.2), trim: M(0x9c8a6a, 0.8, 0.1), visor: M(0x300a06, 0.3, 0.5, 0xff3b22), gun: M(0x1b1a18, 0.5, 0.6) },
-};
-function box(parent, mat, sx, sy, sz, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(BOX, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+const BOX = new THREE.BoxGeometry(1, 1, 1), SPH = new THREE.SphereGeometry(1, 16, 12);
+const MC = {}, GC = {};
+const M = (c, r = 0.8, m = 0.05, e) => (MC[c + '_' + r + '_' + (e || 0)] ||= new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: Math.min(m, 0.25), ...(e ? { emissive: e, emissiveIntensity: 2.2 } : {}) }));
+const cap = (r, len) => (GC['c' + r + '_' + len] ||= new THREE.CapsuleGeometry(r, Math.max(0.01, len - 2 * r), 4, 12));
+const cyl = (rt, rb, h) => (GC['y' + rt + '_' + rb + '_' + h] ||= new THREE.CylinderGeometry(rt, rb, h, 14));
+function add(parent, geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
+  const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
 }
+const box = (parent, mat, sx, sy, sz, x = 0, y = 0, z = 0) => add(parent, BOX, mat, x, y, z, sx, sy, sz);
+const pick = (a) => a[(Math.random() * a.length) | 0];
+const SKIN = [0xf0c8a0, 0xe0ac7e, 0xc68f5f, 0x9c6a42, 0x6b4428, 0x4a2f1d], HAIR = [0x1a1512, 0x2e2118, 0x4a3320, 0x6b5a48, 0x8a8478, 0x111111];
+const TOPS = [0x4a5236, 0x2b3445, 0x5a3d2a, 0x5b5e63, 0x5c2a2a, 0x222326, 0x8a7650, 0x3d4a3a, 0x6a6458], PANTS = [0x2b2d33, 0x3a4660, 0x4a4436, 0x1c1c1e, 0x54503f, 0x30353d];
+// street-militia civilians: every hostile gets their own face, build and clothes
+function randomOutfit() {
+  return { skin: pick(SKIN), hair: pick(HAIR), top: pick(TOPS), pants: pick(PANTS), shoes: pick([0x18181a, 0x3a2a1c, 0x2a2c30, 0x6a6a66]),
+    head: pick(['hair', 'hair', 'beanie', 'cap', 'balaclava', 'bandana', 'bald', 'hood']), sleeves: Math.random() < 0.7, vest: Math.random() < 0.55, gloves: Math.random() < 0.4,
+    cloth: pick([0x1c1c1e, 0x5c1f1a, 0x2f3a2c, 0x3a3f4a]), build: rand(0.92, 1.1) };
+}
+const TROOPER = { trooper: true, skin: 0xd9a577, top: 0x2a2f37, pants: 0x2a2f37, shoes: 0x1c1e22, sleeves: true, gloves: true, build: 1.04 };
+const GUNM = { player: [0x15161a, 0xe0701c], enemy: [0x1b1a18, 0x6a5a40] };
 
 // name, parent, pivot (in parent pivot frame), mesh offset from pivot, half extents, mass, joint, limits, angular damping
 const DEF = [
@@ -38,7 +49,6 @@ export class Character {
     this.phase = rand(6); this.kick = 0; this.flinch = new THREE.Vector3(); this.pose = 'normal';
     this.dead = false; this.path = []; this.parts = {}; this.partList = [];
     this.root = new THREE.Group(); G.scene.add(this.root);
-    const P = PAL[team];
     for (const [name, parent, piv, off, half, mass, joint, limits, angDamp] of DEF) {
       const pivot = new THREE.Object3D(); pivot.position.fromArray(piv);
       (parent ? this.parts[parent].pivot : this.root).add(pivot);
@@ -46,7 +56,7 @@ export class Character {
       const p = { name, parent, pivot, mesh, off: new THREE.Vector3().fromArray(off), half, mass, joint, limits, angDamp, body: null, prev: new THREE.Vector3(), vel: new THREE.Vector3() };
       this.parts[name] = p; this.partList.push(p);
     }
-    this.skin(P);
+    this.outfit = team === 'player' ? TROOPER : randomOutfit(); this.dress(this.outfit);
     const hb = G.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
     const mk = (cy, hh, r, upper) => {
       const c = G.world.createCollider(RAPIER.ColliderDesc.capsule(hh, r).setTranslation(0, cy, 0).setSensor(true).setCollisionGroups(groups(GROUP.HITBOX, 0xffff)), hb);
@@ -55,32 +65,48 @@ export class Character {
     this.hb = hb; this.hbLow = mk(0.5, 0.2, 0.28, false); this.hbUp = mk(1.38, 0.17, 0.25, true);
     this.firstFrame = true;
   }
-  skin(P) {
-    const s = this.parts, pl = this.team === 'player';
-    // pelvis
-    box(s.pelvis.mesh, P.suit, 0.34, 0.2, 0.22); box(s.pelvis.mesh, P.armor, 0.38, 0.08, 0.26, 0, 0.06, 0);
-    box(s.pelvis.mesh, P.accent, 0.1, 0.12, 0.08, 0.17, -0.02, 0.1); box(s.pelvis.mesh, P.accent, 0.1, 0.12, 0.08, -0.17, -0.02, 0.1);
-    // torso
-    box(s.torso.mesh, P.suit, 0.38, 0.5, 0.22); box(s.torso.mesh, P.armor, 0.44, 0.3, 0.3, 0, 0.09, 0.01);
-    box(s.torso.mesh, P.armor, 0.3, 0.16, 0.26, 0, -0.14, 0.01); box(s.torso.mesh, pl ? P.armor : P.accent, 0.32, 0.36, 0.14, 0, 0.06, -0.2);
-    box(s.torso.mesh, P.trim, 0.12, 0.05, 0.02, pl ? 0.1 : 0, 0.14, 0.165);
-    if (pl) { box(s.torso.mesh, P.accent, 0.06, 0.3, 0.02, -0.14, 0.09, 0.165); box(s.torso.mesh, P.visor, 0.05, 0.05, 0.02, 0.1, 0.05, -0.275); }
-    // head
-    box(s.head.mesh, P.armor, 0.24, 0.24, 0.26, 0, 0.01, 0); box(s.head.mesh, P.suit, 0.14, 0.08, 0.1, 0, -0.14, 0);
-    if (pl) { box(s.head.mesh, P.visor, 0.2, 0.055, 0.03, 0, 0.02, 0.125); box(s.head.mesh, P.visor, 0.05, 0.11, 0.03, 0, -0.04, 0.125); box(s.head.mesh, P.trim, 0.05, 0.02, 0.27, 0, 0.135, 0); box(s.head.mesh, P.accent, 0.03, 0.1, 0.1, 0.13, 0.0, -0.02); }
-    else { box(s.head.mesh, P.visor, 0.07, 0.05, 0.03, 0.055, 0.03, 0.125); box(s.head.mesh, P.visor, 0.07, 0.05, 0.03, -0.055, 0.03, 0.125); box(s.head.mesh, P.accent, 0.12, 0.09, 0.08, 0, -0.07, 0.11); box(s.head.mesh, P.trim, 0.26, 0.05, 0.28, 0, 0.1, 0); }
+  dress(o) {
+    const s = this.parts, w = o.build, top = M(o.top, 0.85), pants = M(o.pants, 0.9), skin = M(o.skin, 0.65), shoe = M(o.shoes, 0.7), glove = o.gloves ? M(0x1a1a1c, 0.8) : skin;
+    const T = o.trooper, armor = M(0x8794a6, 0.5, 0.25), accent = M(0xe0701c, 0.6), trim = M(0xd9dde2, 0.6), glow = M(0x0a2a33, 0.3, 0.2, 0x35d6ff), dark = M(0x16181c, 0.7);
+    // hips + torso: tapered, elliptical in section
+    add(s.pelvis.mesh, cyl(0.15 * w, 0.158 * w, 0.2), pants, 0, 0, 0, 1, 1, 0.72); add(s.pelvis.mesh, cyl(0.16 * w, 0.16 * w, 0.045), M(0x1a1612, 0.6), 0, 0.085, 0, 1, 1, 0.74);
+    add(s.torso.mesh, cyl(0.185 * w, 0.148 * w, 0.46), top, 0, -0.02, 0, 1, 1, 0.66); add(s.torso.mesh, SPH, top, 0, 0.2, 0, 0.2 * w, 0.075, 0.125);
+    add(s.torso.mesh, cyl(0.05, 0.058, 0.1), T ? dark : skin, 0, 0.27, 0);
+    if (T) {
+      add(s.torso.mesh, cyl(0.2 * w, 0.165 * w, 0.3), armor, 0, 0.06, 0.005, 1, 1, 0.74); add(s.torso.mesh, cyl(0.16 * w, 0.15 * w, 0.14), armor, 0, -0.15, 0.005, 1, 1, 0.7);
+      box(s.torso.mesh, armor, 0.3, 0.34, 0.12, 0, 0.05, -0.19); box(s.torso.mesh, accent, 0.05, 0.26, 0.02, -0.11, 0.07, 0.155); box(s.torso.mesh, trim, 0.11, 0.045, 0.02, 0.08, 0.13, 0.152); box(s.torso.mesh, glow, 0.05, 0.05, 0.02, 0.09, 0.05, -0.255);
+    } else {
+      if (o.vest) { const v = M(o.cloth, 0.9); add(s.torso.mesh, cyl(0.196 * w, 0.166 * w, 0.3), v, 0, 0.03, 0, 1, 1, 0.72); for (const px of [-0.09, 0, 0.09]) box(s.torso.mesh, v, 0.07, 0.1, 0.05, px, -0.07, 0.135); }
+      if (o.head === 'hood') add(s.torso.mesh, SPH, top, 0, 0.24, -0.07, 0.12, 0.08, 0.09);
+    }
+    // head: an actual face
+    const h = s.head.mesh, masked = o.head === 'balaclava';
+    add(h, SPH, T ? dark : masked ? M(o.cloth, 0.95) : skin, 0, 0, 0, 0.102, 0.125, 0.112);
+    if (T) { add(h, SPH, armor, 0, 0.028, -0.006, 0.128, 0.128, 0.138); box(h, glow, 0.19, 0.045, 0.05, 0, 0.012, 0.105); box(h, glow, 0.045, 0.09, 0.05, 0, -0.04, 0.1); box(h, trim, 0.04, 0.02, 0.26, 0, 0.152, 0); box(h, accent, 0.03, 0.09, 0.09, 0.128, 0.0, -0.02); add(h, SPH, dark, 0, -0.07, 0.05, 0.085, 0.06, 0.08); }
+    else {
+      if (masked) box(h, skin, 0.15, 0.036, 0.03, 0, 0.022, 0.092);
+      for (const ex of [-0.038, 0.038]) { box(h, M(0xf2f0ea, 0.4), 0.026, 0.014, 0.01, ex, 0.022, 0.106); box(h, M(0x18120e, 0.4), 0.012, 0.014, 0.012, ex, 0.022, 0.108); if (!masked) box(h, M(o.hair, 0.9), 0.036, 0.008, 0.012, ex, 0.042, 0.104); }
+      if (!masked) { add(h, SPH, skin, 0, -0.012, 0.108, 0.014, 0.024, 0.02); box(h, M(0x5a2c24, 0.7), 0.04, 0.008, 0.01, 0, -0.058, 0.1); for (const ex of [-0.104, 0.104]) add(h, SPH, skin, ex, 0, 0, 0.014, 0.028, 0.02); }
+      const hair = M(o.hair, 0.95), cl = M(o.cloth, 0.95);
+      if (o.head === 'hair') { add(h, SPH, hair, 0, 0.04, -0.014, 0.108, 0.105, 0.118); if (Math.random() < 0.4) add(h, SPH, hair, 0, -0.07, 0.07, 0.07, 0.05, 0.05); }
+      else if (o.head === 'beanie') add(h, SPH, cl, 0, 0.048, -0.008, 0.112, 0.1, 0.122);
+      else if (o.head === 'cap') { add(h, SPH, cl, 0, 0.052, -0.006, 0.11, 0.085, 0.12); box(h, cl, 0.15, 0.014, 0.1, 0, 0.062, 0.14); add(h, SPH, hair, 0, 0.0, -0.03, 0.106, 0.1, 0.1); }
+      else if (o.head === 'bandana') { add(h, SPH, hair, 0, 0.04, -0.014, 0.108, 0.105, 0.118); add(h, SPH, M(0x7a1c16, 0.95), 0, -0.05, 0.03, 0.1, 0.07, 0.095); }
+      else if (o.head === 'hood') add(h, SPH, top, 0, 0.02, -0.03, 0.125, 0.14, 0.125);
+    }
     for (const sd of ['L', 'R']) {
-      const sg = sd === 'L' ? 1 : -1;
-      box(s['uarm' + sd].mesh, P.suit, 0.1, 0.3, 0.1); box(s['uarm' + sd].mesh, pl && sd === 'L' ? P.accent : P.armor, 0.15, 0.14, 0.17, sg * 0.02, 0.1, 0);
-      box(s['larm' + sd].mesh, P.suit, 0.09, 0.3, 0.09); box(s['larm' + sd].mesh, P.armor, 0.11, 0.17, 0.11, 0, -0.01, 0); box(s['larm' + sd].mesh, P.suit, 0.08, 0.08, 0.1, 0, -0.17, 0);
-      box(s['uleg' + sd].mesh, P.suit, 0.15, 0.44, 0.15); box(s['uleg' + sd].mesh, P.armor, 0.13, 0.22, 0.06, 0, 0.02, 0.07);
-      box(s['lleg' + sd].mesh, P.suit, 0.13, 0.46, 0.13); box(s['lleg' + sd].mesh, P.armor, 0.15, 0.26, 0.1, 0, 0.04, 0.04);
-      box(s['lleg' + sd].mesh, P.armor, 0.13, 0.08, 0.1, 0, 0.21, 0.07); box(s['lleg' + sd].mesh, P.accent, 0.15, 0.1, 0.27, 0, -0.2, 0.05);
+      const sg = sd === 'L' ? 1 : -1, ua = s['uarm' + sd].mesh, la = s['larm' + sd].mesh, ul = s['uleg' + sd].mesh, ll = s['lleg' + sd].mesh;
+      add(ua, cap(0.054, 0.32), top); add(ua, SPH, top, sg * 0.005, 0.13, 0, 0.068, 0.06, 0.068);
+      add(la, cap(0.044, 0.3), o.sleeves ? top : skin); add(la, SPH, glove, 0, -0.17, 0, 0.042, 0.052, 0.046);
+      add(ul, cap(0.08 * w, 0.46), pants); add(ll, cap(0.062, 0.46), pants); add(ll, SPH, shoe, 0, -0.215, 0.045, 0.062, 0.05, 0.13);
+      if (T) { add(ua, SPH, sd === 'L' ? accent : armor, sg * 0.012, 0.11, 0, 0.088, 0.07, 0.088); add(la, cap(0.054, 0.18), armor, 0, 0, 0); box(ul, armor, 0.12, 0.2, 0.05, 0, 0.03, 0.065); box(ll, armor, 0.11, 0.26, 0.05, 0, 0.03, 0.05); add(ll, SPH, armor, 0, 0.2, 0.04, 0.066, 0.06, 0.06); }
+      else if (sd === 'L') add(ua, cyl(0.058, 0.058, 0.055), M(0xc81e14, 0.8), 0, 0.0, 0); // red armband marks a hostile
     }
     // rifle rides the right forearm, barrel along local -Y
+    const [gc, ga] = GUNM[this.team], gm = M(gc, 0.5, 0.25), am = M(ga, 0.6);
     const gun = new THREE.Group(); gun.position.set(0.02, -0.2, 0.03); s.larmR.mesh.add(gun);
-    box(gun, P.gun, 0.06, 0.46, 0.11, 0, -0.08, 0); box(gun, P.gun, 0.05, 0.24, 0.08, 0, 0.26, -0.01); box(gun, P.gun, 0.035, 0.3, 0.035, 0, -0.45, 0.02);
-    box(gun, P.gun, 0.045, 0.1, 0.16, 0, -0.1, -0.12); box(gun, pl ? P.accent : P.trim, 0.03, 0.14, 0.035, 0, -0.02, 0.075); box(gun, P.gun, 0.05, 0.18, 0.06, 0, -0.26, -0.01);
+    box(gun, gm, 0.055, 0.46, 0.1, 0, -0.08, 0); box(gun, gm, 0.045, 0.24, 0.075, 0, 0.26, -0.01); add(gun, cyl(0.016, 0.016, 0.3), gm, 0, -0.45, 0.02);
+    box(gun, gm, 0.04, 0.1, 0.16, 0, -0.1, -0.12); box(gun, am, 0.03, 0.14, 0.035, 0, -0.02, 0.07); box(gun, gm, 0.05, 0.18, 0.06, 0, -0.26, -0.01);
     this.muzzle = new THREE.Object3D(); this.muzzle.position.set(0, -0.62, 0.02); gun.add(this.muzzle);
   }
   chest(out) { return out.set(this.pos.x, lerp(1.3, 0.55, this.crouchT), this.pos.z); }

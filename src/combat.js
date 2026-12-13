@@ -59,7 +59,7 @@ export function smartAim(from, targetCh, out) {
   return out;
 }
 
-export function explode(pos, radius, dmg, power) {
+export function explode(pos, radius, dmg, power, chunkMul = 0.6) {
   G.fx.explosion(pos, radius); audio.explosion(); G.hitstop(0.06, 0.1); vibrate(60);
   const src = _a.copy(pos); src.y = Math.max(0.4, src.y); const srcC = src.clone();
   G.world.bodies.forEach((b) => {
@@ -70,12 +70,15 @@ export function explode(pos, radius, dmg, power) {
     b.applyTorqueImpulse({ x: rand(-1, 1) * m * f, y: rand(-1, 1) * m * f, z: rand(-1, 1) * m * f }, true);
   });
   const dir = new THREE.Vector3();
-  for (const cv of G.covers) for (const ch of cv.chunks) {
-    if (ch.gone || !ch.fixed) continue; const d = ch.pos.distanceTo(srcC); if (d > radius) continue;
-    const f = 1 - d / radius; ch.hp -= dmg * f * 1.3; if (ch.hp > 0) continue;
-    dir.subVectors(ch.pos, srcC).normalize();
-    if (f > 0.45) G.chunks.shatter(ch, dir, power * f * 0.9);
-    else { const m = ch.body.mass(); G.chunks.release(ch, { x: dir.x * power * f * m, y: (dir.y + 0.5) * power * f * m, z: dir.z * power * f * m }); }
+  for (const cv of G.covers) {
+    const f0 = cv.fp; if (srcC.x < f0.minX - radius || srcC.x > f0.maxX + radius || srcC.z < f0.minZ - radius || srcC.z > f0.maxZ + radius) continue;
+    for (const ch of cv.chunks) {
+      if (ch.gone || !ch.fixed) continue; const d = ch.pos.distanceTo(srcC); if (d > radius) continue;
+      const f = 1 - d / radius; ch.hp -= dmg * f * chunkMul; if (ch.hp > 0) continue;
+      dir.subVectors(ch.pos, srcC).normalize();
+      if (Math.random() < 0.3) G.chunks.breakOff(ch, { x: dir.x * power * f * 1.4 + rand(-1, 1), y: (dir.y + 0.6) * power * f * 1.2, z: dir.z * power * f * 1.4 + rand(-1, 1) });
+      else G.chunks.pulverize(ch, dir);
+    }
   }
   for (const p of G.props.list) if (!p.gone && p.explosive && p.fuse < 0 && p.mesh.position.distanceTo(srcC) < radius) p.fuse = rand(0.1, 0.35);
   const who = [G.player, ...G.enemies];
@@ -104,7 +107,7 @@ export function updateGrenades(dt) {
     g.ring.material.opacity = 0.35 + pulse * 0.5; g.p.mesh.material.emissiveIntensity = pulse * 4;
     if (g.fuse <= 0) {
       const pos = new THREE.Vector3(t.x, t.y, t.z); G.props.remove(g.p); G.scene.remove(g.ring);
-      explode(pos, 4.2, g.team === 'player' ? 170 : 90, 8.5);
+      explode(pos, 4.2, g.team === 'player' ? 170 : 90, 8.5, g.team === 'player' ? 0.6 : 0.5);
     } else G.grenades[w++] = g;
   }
   G.grenades.length = w;

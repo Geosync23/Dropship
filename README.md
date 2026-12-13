@@ -19,7 +19,8 @@ npm run build    # -> dist/index.html
 
 ## What's in the module
 - Dropship fly-in with four vertical ducted turbines, bay doors, six verlet ropes, rotor wash that shoves loose debris
-- Every piece of cover is built from physics chunks with HP: bullets chip, chunks shatter into fragments, unsupported pieces fall
+- Cover is built from ~3,800 small hidden pieces under seamless rest-space textures: bullets punch holes, pieces knock loose as rubble,
+  and anything no longer connected to the ground through intact neighbours falls. The cars are one-cell-thick voxel shells with glass, lights and wheels
 - Hitscan bullets are raycast against the real geometry, so cover only protects while it physically exists
 - Characters are procedurally animated until killed, then every body part becomes a jointed rigid body that inherits its
   animated velocity (shot mid-stride = limp body carrying its momentum)

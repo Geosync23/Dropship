@@ -4,6 +4,7 @@ import { Character } from './character.js';
 import { losClear, losDist } from './physics.js';
 import { fireBullet, findPeek, throwGrenade } from './combat.js';
 import { audio } from './audio.js';
+import { makeRing } from './fx.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _m = new THREE.Vector3();
 const laserGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -17,6 +18,7 @@ export class Enemy {
     this.peekOff = new THREE.Vector3(); this.peek = false; this.aimP = new THREE.Vector3(); this.burst = 0; this.fireCd = 0; this.order = null; this.blocked = 0;
     this.laser = new THREE.Mesh(laserGeo, new THREE.MeshBasicMaterial({ color: 0xff2010, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     this.laser.visible = false; this.laser.frustumCulled = false; G.scene.add(this.laser);
+    this.ring = makeRing(0xff3b22, 1.0); this.ring.material.opacity = 0.3; this.ring.visible = false; G.scene.add(this.ring);
   }
   releaseSlot() { if (this.slot && this.slot.occupant === this) this.slot.occupant = null; this.slot = null; }
   toCover(t) { this.state = 'cover'; this.timer = t ?? rand(1.1, 2.6); this.peek = false; this.ch.aimAt = null; this.laser.visible = false; G.director.release(this); }
@@ -58,7 +60,7 @@ export class Enemy {
     this.hp -= dmg * (head ? 3 : 1); this.suppress = 1.4;
     G.fx.blood(point, dir); audio.impact('flesh'); if (!opt.explosion) G.ui.hitmark(head);
     if (this.hp <= 0) {
-      this.dead = true; this.state = 'dead'; this.releaseSlot(); G.director.release(this); this.laser.visible = false; G.scene.remove(this.laser);
+      this.dead = true; this.state = 'dead'; this.releaseSlot(); G.director.release(this); this.laser.visible = false; G.scene.remove(this.laser, this.ring);
       const k = head ? 22 : 34; const imp = opt.explosion ? null : { x: dir.x * k, y: 5 + dir.y * k, z: dir.z * k };
       this.ch.ragdoll(imp, point, opt.vel); audio.thud(); audio.kill(); G.onEnemyDead(this, head);
     } else { this.ch.hit(dir, 1); if (this.state === 'aim' || this.state === 'fire' || this.state === 'throw') this.toCover(rand(0.8, 1.6)); }
@@ -68,7 +70,7 @@ export class Enemy {
     P.ch.chest(this.aimP); _d.subVectors(this.aimP, _a).normalize();
     const sp = 0.055; _d.x += rand(-sp, sp); _d.y += rand(-sp, sp) * 0.7; _d.z += rand(-sp, sp); _d.normalize();
     ch.getMuzzle(_m);
-    const hit = fireBullet({ origin: _a, dir: _d, team: 'enemy', dmg: 6, chunkDmg: 16, muzzle: _m });
+    const hit = fireBullet({ origin: _a, dir: _d, team: 'enemy', dmg: 6, chunkDmg: 20, muzzle: _m });
     if (hit && hit.t < 2.2 && hit.info.type !== 'char') this.blocked++;
     G.fx.muzzle(_m, _d, 0.8); audio.shot(false); ch.kick = 1;
   }
@@ -125,6 +127,7 @@ export class Enemy {
       ch.pos.x = damp(ch.pos.x, tx, 12, dt); ch.pos.z = damp(ch.pos.z, tz, 12, dt); ch.vel.set(0, 0, 0);
     }
     ch.update(dt);
+    this.ring.visible = ch.root.visible; this.ring.position.set(ch.pos.x, 0.035, ch.pos.z);
   }
 }
 

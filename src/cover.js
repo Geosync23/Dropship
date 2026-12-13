@@ -3,202 +3,247 @@ import { G, GROUP, groups, rand, ARENA } from './g.js';
 import { RAPIER } from './physics.js';
 import { audio } from './audio.js';
 
-const DENS = { concrete: 2.2, brick: 1.8, wood: 0.6, metal: 1.6, sand: 1.5, glass: 0.8 };
+const DENS = { concrete: 2.2, brick: 1.8, wood: 0.6, metal: 1.4, sand: 1.5, glass: 0.8 };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
-const _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+const _zero = new THREE.Matrix4().makeScale(0, 0, 0), _IQ = { x: 0, y: 0, z: 0, w: 1 };
 
-function gritTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-  x.fillStyle = '#fff'; x.fillRect(0, 0, 64, 64);
-  for (let i = 0; i < 500; i++) { const v = 200 + Math.random() * 55 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(Math.random() * 64, Math.random() * 64, 2, 2); }
-  x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = 3; x.strokeRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+// ---- surface textures: mapped in the cover's rest space so the seams between pieces are invisible ----
+function tex(draw, size = 256) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); draw(x, size);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
-let grit;
+const speck = (x, S, n, lo, hi, a, w = 2) => { for (let i = 0; i < n; i++) { const v = (lo + Math.random() * (hi - lo)) | 0; x.fillStyle = `rgba(${v},${v},${v},${a})`; x.fillRect(Math.random() * S, Math.random() * S, w, w); } };
+const TEX = {
+  concrete: () => tex((x, S) => { x.fillStyle = '#d8d6d0'; x.fillRect(0, 0, S, S); speck(x, S, 5000, 150, 255, 0.35); speck(x, S, 60, 60, 110, 0.5, 3);
+    for (let i = 0; i < 7; i++) { const g = x.createLinearGradient(0, 0, 0, S); const px = Math.random() * S; g.addColorStop(0, 'rgba(60,55,45,0.22)'); g.addColorStop(1, 'rgba(60,55,45,0)'); x.fillStyle = g; x.fillRect(px, 0, 6 + Math.random() * 18, S); } }),
+  brick: () => tex((x, S) => { x.fillStyle = '#8f8a82'; x.fillRect(0, 0, S, S); const bw = S / 4, bh = S / 12, cols = ['#8a4a3a', '#7d4335', '#94553f', '#6f3d31', '#85503f', '#9a5a44'];
+    for (let r = 0; r < 12; r++) for (let c = -1; c < 4; c++) { x.fillStyle = cols[(Math.random() * cols.length) | 0]; x.fillRect(c * bw + (r % 2 ? bw / 2 : 0) + 1.5, r * bh + 1.5, bw - 3, bh - 3); }
+    speck(x, S, 2500, 0, 60, 0.12); }),
+  wood: () => tex((x, S) => { x.fillStyle = '#e2d2b4'; x.fillRect(0, 0, S, S);
+    for (let i = 0; i < 400; i++) { x.fillStyle = `rgba(90,60,30,${Math.random() * 0.16})`; x.fillRect(Math.random() * S, Math.random() * S, 30 + Math.random() * 90, 1.5); }
+    x.fillStyle = 'rgba(40,25,12,0.75)'; for (let i = 0; i < 4; i++) x.fillRect(0, i * S / 4, S, 3);
+    x.fillStyle = 'rgba(40,25,12,0.35)'; x.fillRect(0, 0, 3, S); x.fillRect(S / 2, 0, 2, S); }),
+  metal: () => tex((x, S) => { x.fillStyle = '#dcdcdc'; x.fillRect(0, 0, S, S); speck(x, S, 2500, 170, 255, 0.25);
+    for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(95,55,25,${0.1 + Math.random() * 0.25})`; const px = Math.random() * S, py = Math.random() * S; x.fillRect(px, py, 2 + Math.random() * 5, 8 + Math.random() * 40); }
+    speck(x, S, 40, 40, 90, 0.4, 3); }),
+  sand: () => tex((x, S) => { x.fillStyle = '#ddd2b8'; x.fillRect(0, 0, S, S); x.strokeStyle = 'rgba(70,55,30,0.22)'; x.lineWidth = 1;
+    for (let i = 0; i < S; i += 5) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, S); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(S, i); x.stroke(); } speck(x, S, 1500, 80, 255, 0.2); }, 128),
+  glass: () => tex((x, S) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, S, S); }, 8),
+};
+const MATS = { concrete: { cap: 1900, tile: 0.5, rough: 0.92 }, brick: { cap: 900, tile: 1, rough: 0.9 }, wood: { cap: 700, tile: 1, rough: 0.85 }, metal: { cap: 2300, tile: 0.5, rough: 0.5, metal: 0.25 }, sand: { cap: 320, tile: 2, rough: 1 }, glass: { cap: 300, tile: 1, rough: 0.15, metal: 0.3 } };
+const TCACHE = {};
+const MAX_DYN = 300;
 
 export class Chunks {
   constructor(scene) {
-    this.cap = 2600; grit ||= gritTexture();
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0.05, map: grit }), this.cap);
-    this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
-    for (let i = 0; i < this.cap; i++) { this.mesh.setMatrixAt(i, _zero); this.mesh.setColorAt(i, _c.set(0xffffff)); }
-    this.free = []; for (let i = this.cap - 1; i >= 0; i--) this.free.push(i);
-    this.dyn = []; this.frags = []; this.dirty = false;
-    scene.add(this.mesh);
+    this.sets = {}; this.dyn = []; this.dirtyCovers = new Set();
+    for (const [name, d] of Object.entries(MATS)) {
+      const geo = new THREE.BoxGeometry(1, 1, 1);
+      const rest = new THREE.InstancedBufferAttribute(new Float32Array(d.cap * 3), 3), size = new THREE.InstancedBufferAttribute(new Float32Array(d.cap * 3), 3);
+      geo.setAttribute('aRest', rest); geo.setAttribute('aSize', size);
+      const mat = new THREE.MeshStandardMaterial({ roughness: d.rough, metalness: d.metal || 0.02, map: (TCACHE[name] ||= TEX[name]()) });
+      mat.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRest; attribute vec3 aSize; varying vec3 vTp; varying vec3 vTn;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTp = aRest + position * aSize; vTn = normal;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTp; varying vec3 vTn;')
+          .replace('#include <map_fragment>', `vec3 an = abs(vTn); vec2 tuv = an.y > 0.5 ? vTp.xz : (an.x > 0.5 ? vTp.zy : vTp.xy);\ndiffuseColor *= texture2D(map, tuv * ${d.tile.toFixed(2)});`);
+      };
+      const mesh = new THREE.InstancedMesh(geo, mat, d.cap); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
+      for (let i = 0; i < d.cap; i++) { mesh.setMatrixAt(i, _zero); mesh.setColorAt(i, _c.set(0xffffff)); }
+      const free = []; for (let i = d.cap - 1; i >= 0; i--) free.push(i);
+      this.sets[name] = { mesh, free, rest, size, dirty: false }; scene.add(mesh);
+    }
+  }
+  collider(ch, body, local) {
+    const cd = RAPIER.ColliderDesc.cuboid(ch.size.x * 0.495, ch.size.y * 0.495, ch.size.z * 0.495).setDensity(DENS[ch.mat] || 1.5).setFriction(0.8).setRestitution(0.08).setCollisionGroups(groups(GROUP.CHUNK, 0xffff));
+    if (local) cd.setTranslation(ch.pos.x, ch.pos.y, ch.pos.z);
+    ch.col = G.world.createCollider(cd, body); G.colliderInfo.set(ch.col.handle, { type: 'chunk', chunk: ch });
   }
   add(o) {
-    const i = this.free.pop(); if (i === undefined) return null;
-    const q = o.quat || { x: 0, y: 0, z: 0, w: 1 };
-    const desc = (o.fixed ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic().setLinearDamping(0.2).setAngularDamping(0.5))
-      .setTranslation(o.pos.x, o.pos.y, o.pos.z).setRotation(q);
-    const body = G.world.createRigidBody(desc);
-    const col = G.world.createCollider(RAPIER.ColliderDesc.cuboid(o.size.x * 0.49, o.size.y * 0.49, o.size.z * 0.49)
-      .setDensity(DENS[o.mat] || 1.5).setFriction(0.8).setRestitution(0.1).setCollisionGroups(groups(GROUP.CHUNK, 0xffff)), body);
-    const ch = {
-      i, body, col, size: o.size.clone(), color: new THREE.Color(o.color), hp: o.hp, maxHp: o.hp, mat: o.mat, cover: o.cover || null,
-      fixed: !!o.fixed, frag: !!o.frag, gone: false, supports: [], above: [], pos: o.pos.clone(),
-    };
-    G.colliderInfo.set(col.handle, { type: 'chunk', chunk: ch });
-    _m.compose(o.pos, _q.set(q.x, q.y, q.z, q.w), o.size); this.mesh.setMatrixAt(i, _m); this.mesh.setColorAt(i, ch.color);
-    this.dirty = true;
-    if (!o.fixed) { this.dyn.push(ch); if (o.frag) this.frags.push(ch); }
+    const set = this.sets[o.mat]; const i = set.free.pop(); if (i === undefined) return null;
+    const ch = { set, i, body: null, col: null, size: o.size.clone(), pos: o.pos.clone(), color: new THREE.Color(o.color), chip: o.chip ?? o.color, hp: o.hp, mat: o.mat, cover: o.cover || null, fixed: !!o.fixed, gone: false, nb: [], grounded: false, mark: 0 };
+    set.rest.setXYZ(i, o.pos.x, o.pos.y, o.pos.z); set.size.setXYZ(i, o.size.x, o.size.y, o.size.z); set.rest.needsUpdate = set.size.needsUpdate = true;
+    _m.compose(o.pos, _q.set(0, 0, 0, 1), o.size); set.mesh.setMatrixAt(i, _m); set.mesh.setColorAt(i, ch.color); set.dirty = true;
+    if (o.fixed) this.collider(ch, o.cover.body, true);
     return ch;
   }
   remove(ch) {
     if (ch.gone) return; ch.gone = true;
-    G.colliderInfo.delete(ch.col.handle); G.world.removeRigidBody(ch.body);
-    this.mesh.setMatrixAt(ch.i, _zero); this.free.push(ch.i); this.dirty = true;
+    G.colliderInfo.delete(ch.col.handle);
+    if (ch.body) G.world.removeRigidBody(ch.body); else G.world.removeCollider(ch.col, false);
+    ch.set.mesh.setMatrixAt(ch.i, _zero); ch.set.free.push(ch.i); ch.set.dirty = true;
   }
-  detach(ch) { // bookkeeping when a fixed chunk leaves its cover
-    const cv = ch.cover; if (!cv) return;
-    cv.alive--;
-    if (!cv.dead && cv.alive / cv.total < 0.45) { cv.dead = true; G.onCoverDead?.(cv); }
-    for (const a of ch.above) if (a.fixed && !a.gone && !a.supports.some((s) => s.fixed && !s.gone)) this.release(a);
+  left(ch) { const cv = ch.cover; if (!cv) return; cv.alive--; this.dirtyCovers.add(cv); if (!cv.dead && cv.alive / cv.total < 0.45) { cv.dead = true; G.onCoverDead?.(cv); } }
+  // fixed piece comes loose and becomes a rigid body
+  breakOff(ch, vel) {
+    if (ch.gone || !ch.fixed) return;
+    ch.fixed = false; this.left(ch);
+    G.colliderInfo.delete(ch.col.handle); G.world.removeCollider(ch.col, false);
+    ch.size.set(ch.size.x * rand(0.55, 0.95), ch.size.y * rand(0.55, 0.95), ch.size.z * rand(0.55, 0.95)); // irregular rubble, not tidy cubes
+    ch.body = G.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(ch.pos.x, ch.pos.y, ch.pos.z).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(-0.4, 0.4), rand(-0.4, 0.4), rand(-0.4, 0.4)))).setLinearDamping(0.2).setAngularDamping(0.6));
+    this.collider(ch, ch.body, false);
+    if (vel) { ch.body.setLinvel(vel, true); ch.body.setAngvel({ x: rand(-6, 6), y: rand(-6, 6), z: rand(-6, 6) }, true); }
+    this.dyn.push(ch);
+    while (this.dyn.length > MAX_DYN) { const old = this.dyn.shift(); if (!old.gone) this.remove(old); }
   }
-  release(ch, impulse, point) {
+  pulverize(ch, dir) {
+    if (ch.gone) return; const t = ch.body ? ch.body.translation() : ch.pos; _p.set(t.x, t.y, t.z);
+    G.fx.chips(_p, dir, 4, ch.chip, 4.5, Math.min(ch.size.x, ch.size.y, ch.size.z) * 0.45);
+    const wasFixed = ch.fixed; ch.fixed = false; this.remove(ch); if (wasFixed) this.left(ch);
+  }
+  // a piece that ran out of health: knock it out as rubble, or grind it to bits
+  destroy(ch, dir, power) {
     if (ch.gone) return;
-    if (ch.fixed) {
-      ch.fixed = false; ch.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
-      ch.body.setLinearDamping(0.2); ch.body.setAngularDamping(0.5);
-      this.dyn.push(ch); this.detach(ch);
-    }
-    if (impulse) { if (point) ch.body.applyImpulseAtPoint(impulse, point, true); else ch.body.applyImpulse(impulse, true); }
-  }
-  // break a chunk into smaller dynamic fragments
-  shatter(ch, dir, power) {
-    if (ch.gone) return;
-    const t = ch.body.translation(), r = ch.body.rotation();
-    const base = new THREE.Vector3(t.x, t.y, t.z), quat = new THREE.Quaternion(r.x, r.y, r.z, r.w);
-    const wasFixed = ch.fixed; ch.fixed = false;
-    const s = ch.size, dims = [s.x, s.y, s.z];
-    const order = [0, 1, 2].sort((a, b) => dims[b] - dims[a]);
-    const n = [1, 1, 1]; if (dims[order[0]] > 0.22) n[order[0]] = 2; if (dims[order[1]] > 0.22) n[order[1]] = 2;
-    if (dims[order[0]] > 0.75) n[order[0]] = 3;
-    const fs = new THREE.Vector3(s.x / n[0], s.y / n[1], s.z / n[2]);
-    this.remove(ch);
-    for (let a = 0; a < n[0]; a++) for (let b = 0; b < n[1]; b++) for (let c = 0; c < n[2]; c++) {
-      if (Math.random() < 0.18) { G.fx.chips(base, dir, 3, ch.color, 5, Math.min(fs.x, fs.y, fs.z) * 0.6); continue; }
-      const lp = new THREE.Vector3((a + 0.5) * fs.x - s.x / 2, (b + 0.5) * fs.y - s.y / 2, (c + 0.5) * fs.z - s.z / 2).applyQuaternion(quat).add(base);
-      const f = this.add({ pos: lp, quat, size: _s.copy(fs).multiplyScalar(rand(0.72, 0.95)).clone(), color: _c.copy(ch.color).multiplyScalar(rand(0.75, 1.05)).getHex(), hp: 22, mat: ch.mat, frag: true });
-      if (!f) continue;
-      const m = f.body.mass();
-      f.body.applyImpulse({ x: (dir.x * rand(0.4, 1.3) + rand(-0.5, 0.5)) * power * m, y: (rand(0.2, 1.1)) * power * m, z: (dir.z * rand(0.4, 1.3) + rand(-0.5, 0.5)) * power * m }, true);
-      f.body.applyTorqueImpulse({ x: rand(-1, 1) * m * 0.3, y: rand(-1, 1) * m * 0.3, z: rand(-1, 1) * m * 0.3 }, true);
-    }
-    if (wasFixed) this.detach(ch);
-    while (this.frags.length > 240) { const old = this.frags.shift(); if (!old.gone) this.remove(old); }
+    if (ch.fixed && ch.mat !== 'glass' && Math.random() < 0.6) this.breakOff(ch, { x: (dir.x * rand(0.3, 1) + rand(-0.4, 0.4)) * power, y: rand(0.3, 1.1) * power, z: (dir.z * rand(0.3, 1) + rand(-0.4, 0.4)) * power });
+    else this.pulverize(ch, dir);
   }
   damage(ch, dmg, point, dir, normal) {
     if (ch.gone) return;
-    G.fx.impact(point, normal, ch.mat === 'sand' ? 'concrete' : ch.mat, ch.color.getHex());
-    ch.hp -= dmg;
-    if (ch.frag) {
-      if (ch.hp <= 0) { G.fx.chips(point, normal, 5, ch.color, 5, 0.06); this.remove(ch); }
+    G.fx.impact(point, normal, ch.mat === 'sand' ? 'concrete' : ch.mat === 'glass' ? 'metal' : ch.mat, ch.chip);
+    if (!ch.fixed) {
+      ch.hp -= dmg; if (ch.hp <= 0) this.pulverize(ch, normal);
       else { const m = ch.body.mass(); ch.body.applyImpulseAtPoint({ x: dir.x * 3 * m, y: 1.5 * m, z: dir.z * 3 * m }, point, true); }
       return;
     }
-    if (ch.hp <= 0) {
-      audio.crumble(0.6); G.fx.dust(point, 5, 0.2, 1.6, 0.9, 0.55, 0.3);
-      this.shatter(ch, dir, 2.6);
-    } else {
-      this.mesh.setColorAt(ch.i, _c.copy(ch.color).multiplyScalar(0.55 + 0.45 * ch.hp / ch.maxHp)); this.mesh.instanceColor.needsUpdate = true;
-      if (!ch.fixed) { const m = ch.body.mass(); ch.body.applyImpulseAtPoint({ x: dir.x * 2.5 * m, y: m, z: dir.z * 2.5 * m }, point, true); }
-    }
+    ch.hp -= dmg; let broke = 0;
+    for (const n of ch.nb) if (n.fixed && !n.gone) { n.hp -= dmg * 0.45; if (n.hp <= 0) { this.destroy(n, dir, 2.2); broke++; } }
+    if (ch.hp <= 0) { this.destroy(ch, dir, 2.6); broke++; }
+    if (broke) { audio.crumble(Math.min(1, 0.3 + broke * 0.15)); G.fx.dust(point, 2 + broke, 0.15, 1.4, 0.7, 0.55, 0.28); }
+  }
+  // anything no longer connected to the ground through intact neighbours falls
+  settle(cv) {
+    const stamp = ++this.stamp || (this.stamp = 1), stack = [];
+    for (const c of cv.chunks) if (c.fixed && !c.gone && c.grounded) { c.mark = stamp; stack.push(c); }
+    while (stack.length) { const c = stack.pop(); for (const n of c.nb) if (n.fixed && !n.gone && n.mark !== stamp) { n.mark = stamp; stack.push(n); } }
+    let fell = 0;
+    for (const c of cv.chunks) if (c.fixed && !c.gone && c.mark !== stamp) { fell++; if (fell <= 60) this.breakOff(c, { x: rand(-0.5, 0.5), y: rand(-0.3, 0.3), z: rand(-0.5, 0.5) }); else this.pulverize(c, _UP); }
+    if (fell > 3) { audio.crumble(1); G.fx.shake(0.12); }
+    if (cv.decor && cv.decor.length && cv.alive / cv.total < 0.78) { for (const d of cv.decor) d.pop(); cv.decor.length = 0; }
   }
   sync() {
+    if (this.dirtyCovers.size) { const list = [...this.dirtyCovers]; this.dirtyCovers.clear(); for (const cv of list) this.settle(cv); }
     let w = 0;
     for (let k = 0; k < this.dyn.length; k++) {
       const ch = this.dyn[k]; if (ch.gone) continue; this.dyn[w++] = ch;
       if (ch.body.isSleeping() && ch.synced) continue;
       const t = ch.body.translation(), r = ch.body.rotation();
       if (t.y < -6) { this.remove(ch); continue; }
-      _m.compose(_p.set(t.x, t.y, t.z), _q.set(r.x, r.y, r.z, r.w), ch.size); this.mesh.setMatrixAt(ch.i, _m);
-      ch.synced = ch.body.isSleeping(); this.dirty = true;
+      _m.compose(_p.set(t.x, t.y, t.z), _q.set(r.x, r.y, r.z, r.w), ch.size); ch.set.mesh.setMatrixAt(ch.i, _m);
+      ch.synced = ch.body.isSleeping(); ch.set.dirty = true;
     }
     this.dyn.length = w;
-    if (this.frags.length > 300) this.frags = this.frags.filter((f) => !f.gone);
-    if (this.dirty) { this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor.needsUpdate = true; this.dirty = false; }
+    for (const s of Object.values(this.sets)) if (s.dirty) { s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor.needsUpdate = true; s.dirty = false; }
   }
 }
+const _UP = new THREE.Vector3(0, 1, 0);
 
-// ---------- cover blueprints (local space: length along X, origin on ground) ----------
-const vary = (hex, v = 0.1) => _c.set(hex).multiplyScalar(1 + rand(-v, v)).getHex();
+// ---------- cover blueprints (local space: length along X, origin on ground). Many small pieces, one seamless surface ----------
+const tint = (hex, v) => _c.set(hex).multiplyScalar(1 + rand(-v, v)).getHex();
+// hollow shell of a voxel shape: keeps only cells with an exposed face
+function shell(nx, ny, nz, solid, make) {
+  const S = (i, k, j) => i >= 0 && k >= 0 && j >= 0 && i < nx && k < ny && j < nz && solid(i, k, j);
+  for (let i = 0; i < nx; i++) for (let k = 0; k < ny; k++) for (let j = 0; j < nz; j++) {
+    if (!S(i, k, j)) continue;
+    if (S(i - 1, k, j) && S(i + 1, k, j) && S(i, k - 1, j) && S(i, k + 1, j) && S(i, k, j - 1) && S(i, k, j + 1)) continue;
+    make(i, k, j);
+  }
+}
 const B = {
   barrier(o) {
-    const out = [], len = o.len || 3, n = Math.round(len / 0.5), w = len / n, depths = [0.62, 0.46, 0.38];
-    for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) {
-      const haz = o.hazard && r === 1;
-      out.push({ x: (i + 0.5) * w - len / 2, y: 0.2 + r * 0.4, z: 0, sx: w, sy: 0.4, sz: depths[r], color: haz ? (i % 2 ? 0x2a2a2a : 0xb89428) : vary(0x8f8d86, 0.07), hp: 70, mat: 'concrete' });
-    }
+    const out = [], len = o.len || 3, n = Math.round(len / 0.2), w = len / n, col = 0xa3a19a;
+    const rows = [[0.62, 3], [0.62, 3], [0.5, 2], [0.4, 2], [0.36, 2], [0.36, 2]];
+    rows.forEach(([depth, nd], r) => { for (let i = 0; i < n; i++) for (let d = 0; d < nd; d++) {
+      const haz = o.hazard && (r === 3 || r === 4), c = haz ? (((i + r) >> 1) % 2 ? 0x2c2c2c : 0xc9a227) : col;
+      out.push({ x: (i + 0.5) * w - len / 2, y: 0.1 + r * 0.2, z: (d + 0.5) * depth / nd - depth / 2, sx: w, sy: 0.2, sz: depth / nd, color: c, chip: haz ? c : 0x8f8d86, hp: 30, mat: 'concrete' });
+    } });
     return out;
   },
   brick(o) {
-    const out = [], len = o.len || 3.5, cols = [0x8a4a3a, 0x7d4335, 0x94553f, 0x6f3d31, 0x85503f];
-    for (let r = 0; r < 5; r++) {
-      const odd = r % 2; let x = -len / 2;
-      while (x < len / 2 - 0.01) {
-        const w = (odd && (x === -len / 2 || x + 0.5 > len / 2 + 0.01)) ? 0.25 : Math.min(0.5, len / 2 - x);
-        out.push({ x: x + w / 2, y: 0.125 + r * 0.25, z: 0, sx: w, sy: 0.25, sz: 0.32, color: vary(cols[(Math.random() * cols.length) | 0], 0.08), hp: 42, mat: 'brick' });
-        x += w;
-      }
-    }
+    const out = [], len = o.len || 3.5, n = Math.round(len / 0.25), w = len / n, t = tint(0xffffff, 0.06);
+    for (let r = 0; r < 8; r++) for (let i = 0; i < n; i++) for (let d = 0; d < 2; d++)
+      out.push({ x: (i + 0.5) * w - len / 2, y: 0.078 + r * 0.156, z: (d - 0.5) * 0.16, sx: w, sy: 0.156, sz: 0.16, color: t, chip: 0x8a4a3a, hp: 22, mat: 'brick' });
     return out;
   },
   crates(o) {
-    const out = [], col = o.olive ? 0x5d6442 : 0x9a7748;
-    const crate = (cx, cy, cz, s, c) => { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let d = 0; d < 2; d++) out.push({ x: cx + (a - 0.5) * s / 2, y: cy + (b + 0.5) * s / 2, z: cz + (d - 0.5) * s / 2, sx: s / 2, sy: s / 2, sz: s / 2, color: vary(c, 0.09), hp: 30, mat: 'wood' }); };
-    crate(-0.5, 0, 0, 1.0, col); crate(0.5, 0, 0, 1.0, o.olive ? 0x666c48 : 0x8c6a3e); crate(0, 1.0, 0, 0.8, o.olive ? 0x4f5638 : 0xa5814f);
-    if (o.extra) crate(1.45, 0, 0.05, 0.9, col);
+    const out = [];
+    const crate = (cx, cy, cz, s, c) => { const u = s / 4; shell(4, 4, 4, () => true, (i, k, j) => out.push({ x: cx + (i - 1.5) * u, y: cy + (k + 0.5) * u, z: cz + (j - 1.5) * u, sx: u, sy: u, sz: u, color: c, chip: 0x9a7748, hp: 13, mat: 'wood' })); };
+    crate(-0.5, 0, 0, 1.0, o.olive ? 0x7c8458 : 0xc49a62); crate(0.5, 0, 0, 1.0, o.olive ? 0x868c60 : 0xb48a56); crate(0, 1.0, 0, 0.8, o.olive ? 0x6f7650 : 0xd0a66c);
+    if (o.extra) crate(1.47, 0, 0.05, 0.9, o.olive ? 0x7c8458 : 0xc49a62);
     return out;
   },
   dumpster() {
-    const out = [];
-    for (let i = 0; i < 4; i++) for (let r = 0; r < 2; r++) for (let d = 0; d < 2; d++)
-      out.push({ x: (i - 1.5) * 0.55, y: 0.33 + r * 0.62, z: (d - 0.5) * 0.55, sx: 0.55, sy: 0.62, sz: 0.55, color: vary(r ? 0x34473c : 0x3f5a48, 0.06), hp: 140, mat: 'metal' });
-    return out;
-  },
-  car(o) {
-    const out = [], body = o.color || 0x4a6b6a;
-    for (const sx of [-1.35, 1.35]) for (const sz of [-0.88, 0.88]) out.push({ x: sx, y: 0.31, z: sz, sx: 0.62, sy: 0.62, sz: 0.24, color: 0x18181a, hp: 60, mat: 'metal' });
-    for (let i = 0; i < 6; i++) for (let d = 0; d < 2; d++) out.push({ x: (i - 2.5) * 0.7, y: 0.64, z: (d - 0.5) * 0.76, sx: 0.7, sy: 0.56, sz: 0.76, color: vary(body, 0.08), hp: 85, mat: 'metal' });
-    for (let i = 0; i < 3; i++) for (let d = 0; d < 2; d++) out.push({ x: -0.9 + i * 0.6, y: 1.16, z: (d - 0.5) * 0.7, sx: 0.6, sy: 0.48, sz: 0.7, color: vary(0x1c2a33, 0.1), hp: 22, mat: 'glass' });
-    for (let i = 0; i < 2; i++) out.push({ x: -0.75 + i * 0.9, y: 1.44, z: 0, sx: 0.9, sy: 0.08, sz: 1.4, color: vary(body, 0.05), hp: 50, mat: 'metal' });
+    const out = [], u = 0.22;
+    shell(10, 6, 5, () => true, (i, k, j) => out.push({ x: (i - 4.5) * u, y: (k + 0.5) * u, z: (j - 2) * u, sx: u, sy: u, sz: u, color: k === 5 ? 0x2f4036 : k === 0 ? 0x33453a : 0x4a6b55, chip: 0x3f5a48, hp: 55, mat: 'metal' }));
     return out;
   },
   pillar() {
-    const out = [];
-    for (let r = 0; r < 7; r++) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++)
-      out.push({ x: (a - 0.5) * 0.42, y: 0.215 + r * 0.43, z: (b - 0.5) * 0.42, sx: 0.42, sy: 0.43, sz: 0.42, color: vary(0x7d7b76, 0.07), hp: 85, mat: 'concrete' });
+    const out = [], u = 0.2;
+    shell(4, 15, 4, () => true, (i, k, j) => out.push({ x: (i - 1.5) * u, y: (k + 0.5) * u, z: (j - 1.5) * u, sx: u, sy: u, sz: u, color: 0x8c8a85, chip: 0x7d7b76, hp: 32, mat: 'concrete' }));
     return out;
   },
   sandbags(o) {
     const out = [], len = o.len || 2.8;
     for (let r = 0; r < 4; r++) {
       const n = r % 2 ? 3 : 4, w = len / 4;
-      for (let i = 0; i < n; i++) out.push({ x: (i - (n - 1) / 2) * w, y: 0.15 + r * 0.3, z: rand(-0.03, 0.03), sx: w * 0.97, sy: 0.3, sz: 0.5, color: vary(0x9b8a62, 0.1), hp: 115, mat: 'sand' });
+      for (let i = 0; i < n; i++) { const c = tint(0xb4a274, 0.1), cx = (i - (n - 1) / 2) * w;
+        for (let a = 0; a < 3; a++) for (let d = 0; d < 2; d++) out.push({ x: cx + (a - 1) * w * 0.32, y: 0.15 + r * 0.3, z: (d - 0.5) * 0.25, sx: w * 0.32, sy: 0.29, sz: 0.25, color: c, chip: 0x9b8a62, hp: 42, mat: 'sand' }); }
     }
     return out;
   },
+  // sedan as a one-cell-thick voxel shell: bonnet, raked screens, cabin, boot, wheel arches, lights
+  car(o) {
+    const out = [], u = 0.2, nx = 22, nz = 9, y0 = 0.3, paint = o.color || 0x4a6b6a, hts = [3, 3, 3, 3, 3, 3, 4, 5, 6, 6, 6, 6, 6, 6, 6, 5, 4, 3, 3, 3, 3, 3];
+    const arch = (i) => (i >= 3 && i <= 5) || (i >= 16 && i <= 18);
+    const solid = (i, k, j) => k < hts[i] && !(k >= 3 && (j < 1 || j > nz - 2)) && !(arch(i) && (j === 0 || j === nz - 1) && k < 2);
+    shell(nx, 6, nz, solid, (i, k, j) => {
+      let c = paint, mat = 'metal', hp = 28, chip = paint;
+      const side = j === 1 || j === nz - 2, top = k === hts[i] - 1, roof = i >= 8 && i <= 14;
+      if (k >= 3 && !(roof && top) && !(roof && side && (i === 8 || i === 11 || i === 14))) { c = 0x1b2830; mat = 'glass'; hp = 8; chip = 0x9fb4bd; }
+      else if (k === 0 && (i === 0 || i === nx - 1)) c = chip = 0x2b2c2e;
+      else if (i === 0 && k === 1) c = chip = (j <= 2 || j >= nz - 3) ? 0xe8dcae : 0x1c1c1e;
+      else if (i === nx - 1 && k === 1) c = chip = (j <= 2 || j >= nz - 3) ? 0xa01c14 : paint;
+      else if (arch(i) && (j === 1 || j === nz - 2) && k < 2) c = chip = 0x141415;
+      else if (k === 0) c = chip = 0x232425;
+      out.push({ x: (i + 0.5) * u - nx * u / 2, y: y0 + (k + 0.5) * u, z: (j + 0.5) * u - nz * u / 2, sx: u, sy: u, sz: u, color: c, chip, hp, mat });
+    });
+    out.decor = []; for (const wx of [-1.3, 1.3]) for (const wz of [-0.8, 0.8]) out.decor.push({ kind: 'wheel', x: wx, y: 0.34, z: wz });
+    return out;
+  },
 };
+let wheelGeo, wheelMat, hubMat;
 
 export function buildCover(type, x, z, opt = {}) {
-  const boxes = B[type](opt), cover = { type, x, z, chunks: [], slots: [], dead: false, tall: type === 'pillar', total: 0, alive: 0 };
-  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  const boxes = B[type](opt), cover = { type, x, z, chunks: [], slots: [], dead: false, tall: type === 'pillar', total: 0, alive: 0, decor: [] };
+  cover.body = G.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  const swap = opt.axis === 'z';
+  let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, minY = 1e9;
   for (const b of boxes) {
-    if (opt.axis === 'z') { [b.x, b.z] = [b.z, b.x]; [b.sx, b.sz] = [b.sz, b.sx]; }
+    if (swap) { [b.x, b.z] = [b.z, b.x]; [b.sx, b.sz] = [b.sz, b.sx]; }
     const pos = new THREE.Vector3(x + b.x, b.y, z + b.z), size = new THREE.Vector3(b.sx, b.sy, b.sz);
-    const ch = G.chunks.add({ pos, size, color: b.color, hp: b.hp, mat: b.mat, cover, fixed: true });
+    const ch = G.chunks.add({ pos, size, color: b.color, chip: b.chip, hp: b.hp, mat: b.mat, cover, fixed: true });
     if (!ch) continue; cover.chunks.push(ch);
     minX = Math.min(minX, pos.x - size.x / 2); maxX = Math.max(maxX, pos.x + size.x / 2);
-    minZ = Math.min(minZ, pos.z - size.z / 2); maxZ = Math.max(maxZ, pos.z + size.z / 2);
+    minZ = Math.min(minZ, pos.z - size.z / 2); maxZ = Math.max(maxZ, pos.z + size.z / 2); minY = Math.min(minY, pos.y - size.y / 2);
   }
-  // support graph
-  for (const a of cover.chunks) for (const b of cover.chunks) {
-    if (a === b) continue;
-    if (Math.abs((b.pos.y + b.size.y / 2) - (a.pos.y - a.size.y / 2)) < 0.04 &&
-      Math.abs(a.pos.x - b.pos.x) < (a.size.x + b.size.x) / 2 - 0.03 && Math.abs(a.pos.z - b.pos.z) < (a.size.z + b.size.z) / 2 - 0.03) { a.supports.push(b); b.above.push(a); }
+  // adjacency (face contact) + which pieces rest on the ground
+  const cs = cover.chunks, E = 0.02;
+  for (let a = 0; a < cs.length; a++) {
+    const A = cs[a]; A.grounded = A.pos.y - A.size.y / 2 < minY + 0.04;
+    for (let b = a + 1; b < cs.length; b++) {
+      const Bc = cs[b], gx = Math.abs(A.pos.x - Bc.pos.x) - (A.size.x + Bc.size.x) / 2; if (gx > E) continue;
+      const gy = Math.abs(A.pos.y - Bc.pos.y) - (A.size.y + Bc.size.y) / 2; if (gy > E) continue;
+      const gz = Math.abs(A.pos.z - Bc.pos.z) - (A.size.z + Bc.size.z) / 2; if (gz > E) continue;
+      if ((gx > -E ? 1 : 0) + (gy > -E ? 1 : 0) + (gz > -E ? 1 : 0) !== 1) continue; // touching on exactly one axis = shared face
+      A.nb.push(Bc); Bc.nb.push(A);
+    }
   }
-  cover.total = cover.alive = cover.chunks.length;
+  for (const d of boxes.decor || []) {
+    wheelGeo ||= new THREE.CylinderGeometry(0.34, 0.34, 0.22, 18).rotateX(Math.PI / 2); wheelMat ||= new THREE.MeshStandardMaterial({ color: 0x111112, roughness: 0.95 }); hubMat ||= new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.4, metalness: 0.3 });
+    const m = new THREE.Mesh(wheelGeo, wheelMat); const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.24, 12).rotateX(Math.PI / 2), hubMat); m.add(hub);
+    const lx = swap ? d.z : d.x, lz = swap ? d.x : d.z; m.position.set(x + lx, d.y, z + lz); if (swap) m.rotation.y = Math.PI / 2; m.castShadow = true; G.scene.add(m);
+    cover.decor.push({ mesh: m, pop: () => { G.scene.remove(m); const p = G.props.add('tire', m.position.x, m.position.y, m.position.z, { upright: true, rot: swap ? Math.PI / 2 : 0 }); p.body.setLinvel({ x: rand(-2, 2), y: rand(1, 3), z: rand(-2, 2) }, true); } });
+  }
+  cover.total = cover.alive = cs.length;
   cover.fp = { minX, maxX, minZ, maxZ };
   G.nav.block(minX - 0.3, maxX + 0.3, minZ - 0.3, maxZ + 0.3, 1);
   G.covers.push(cover);
@@ -252,7 +297,7 @@ export class Props {
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.traverse((o) => { o.castShadow = true; });
     this.scene.add(mesh);
     const body = G.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, y, z).setLinearDamping(type === 'trash' ? 1.2 : 0.25).setAngularDamping(type === 'trash' ? 3 : 0.6)
-      .setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, opt.rot ?? rand(6.28), 0))).setCcdEnabled(type === 'nade'));
+      .setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(opt.upright ? Math.PI / 2 : 0, opt.rot ?? rand(6.28), 0, 'YXZ'))).setCcdEnabled(type === 'nade'));
     const col = G.world.createCollider(cd.setMass(mass).setFriction(0.85).setRestitution(type === 'nade' ? 0.35 : 0.15).setCollisionGroups(groups(GROUP.PROP, 0xffff)), body);
     const p = { type, mesh, body, col, hp, explosive, mat, gone: false, fuse: -1 };
     G.colliderInfo.set(col.handle, { type: 'prop', prop: p });
