@@ -1,19 +1,19 @@
 import * as THREE from 'three';
 import { G, rand, damp } from './g.js';
 import { Character } from './character.js';
-import { losClear } from './physics.js';
-import { fireBullet, findPeek, smartAim, throwGrenade, vibrate } from './combat.js';
+import { losClear, raycast, MASK_SOLID } from './physics.js';
+import { fireBullet, throwGrenade, vibrate } from './combat.js';
 import { audio } from './audio.js';
 import { makeRing } from './fx.js';
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _m = new THREE.Vector3();
+const _o = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _m = new THREE.Vector3();
 
 export class Player {
   constructor() {
     this.ch = new Character('player'); this.ch.owner = this;
     this.hp = 100; this.mag = 40; this.ammo = 40; this.grenades = 3; this.dead = false; this.control = false;
     this.slot = null; this.inCover = false; this.target = null; this.fireHeld = false; this.burstLeft = 0; this.fireCd = 0;
-    this.reloadT = 0; this.peeking = false; this.peekHold = 0; this.peekOff = new THREE.Vector3(); this.aimP = new THREE.Vector3();
+    this.reloadT = 0; this.peeking = false; this.peekHold = 0; this.peekOff = new THREE.Vector3(); this.aimP = new THREE.Vector3(); this.peekH = 1.5; this.peekOK = false; this.peekT = 0; this.lastAim = new THREE.Vector3();
     this.sinceHit = 10; this.sameSlotT = 0;
     this.ring = makeRing(0x35d6ff, 1.3); this.ring.material.opacity = 0.5; G.scene.add(this.ring);
     this.marker = makeRing(0xffffff, 0.9); this.marker.visible = false; G.scene.add(this.marker);
@@ -57,6 +57,28 @@ export class Player {
     if (this.grenades <= 0 || this.dead || !this.control) return false;
     this.grenades--; this.ch.eye(_a); _a.y += 0.25; throwGrenade(_a, point, 'player'); this.ch.kick = 1; audio.click(); return true;
   }
+  // is the line from a firing position to the aim point clear of whatever he is hiding behind?
+  clearFrom(x, h, z, aim) {
+    _o.set(x, h, z); _d.subVectors(aim, _o); const len = _d.length(); if (len < 0.5) return false; _d.multiplyScalar(1 / len);
+    const reach = Math.min(len - 0.05, 3), lx = -_d.z * 0.15, lz = _d.x * 0.15;
+    // the bore line plus a margin below and to each side, so near-grazes of the cover edge count as blocked
+    for (const [ox, oy, oz] of [[0, 0, 0], [0, -0.15, 0], [lx, 0, lz], [-lx, 0, -lz]]) { _o.set(x + ox, h + oy, z + oz); if (raycast(_o, _d, reach, MASK_SOLID)) return false; }
+    return true;
+  }
+  // Work out how to get the muzzle clear: over the top if the cover is low enough (stretching up if needed),
+  // otherwise slide to the nearer edge and swing out. Returns false when there is no clean shot from this cover.
+  solvePeek(aim) {
+    const s = this.slot, px = s.pos.x, pz = s.pos.z;
+    for (const h of [1.5, 1.72]) if (this.clearFrom(px, h, pz, aim)) { this.peekOff.set(0, 0, 0); this.peekH = h; return true; }
+    const fp = s.cover.fp, alongX = Math.abs(s.normal.z) > 0.5, pos = alongX ? px : pz, lo = (alongX ? fp.minX : fp.minZ) - 0.5, hi = (alongX ? fp.maxX : fp.maxZ) + 0.5;
+    const cands = [lo - pos, hi - pos].sort((a, b) => Math.abs(a) - Math.abs(b));
+    for (const d of cands) {
+      if (Math.abs(d) > 3.4) continue; const x = px + (alongX ? d : 0), z = pz + (alongX ? 0 : d);
+      if (G.nav.blocked(x, z) || !this.clearFrom(x, 1.5, z, aim)) continue;
+      this.peekOff.set(alongX ? d : 0, 0, alongX ? 0 : d); this.peekH = 1.5; return true;
+    }
+    return false;
+  }
   takeHit(dmg, point, dir, head, opt = {}) {
     if (this.dead || G.godMode) return;
     this.hp -= dmg; this.sinceHit = 0; this.ch.hit(dir, 0.8); G.fx.blood(point, dir); audio.hurt(); G.ui.hurt(); G.fx.shake(0.3); vibrate(40);
@@ -68,9 +90,9 @@ export class Player {
   }
   shoot() {
     const ch = this.ch;
-    ch.eye(_a); _d.subVectors(this.aimP, _a).normalize();
+    _a.set(ch.pos.x, this.inCover ? this.peekH : 1.5, ch.pos.z); _d.subVectors(this.aimP, _a).normalize();
     const sp = 0.003 + Math.min(0.01, this.heat * 0.0016); this.heat = Math.min(8, (this.heat || 0) + 1); _d.x += rand(-sp, sp); _d.y += rand(-sp, sp) * 0.6; _d.z += rand(-sp, sp); _d.normalize();
-    ch.getMuzzle(_m);
+    ch.getMuzzle(_m); if (_m.y < _a.y - 0.12) _m.copy(_a).addScaledVector(_d, 0.65); // gun is held up over the cover
     fireBullet({ origin: _a, dir: _d, team: 'player', dmg: 36, chunkDmg: 34, muzzle: _m });
     G.fx.muzzle(_m, _d, 1); _b.set(-Math.cos(ch.yaw), 0, Math.sin(ch.yaw)); G.fx.casing(_m, _b);
     audio.shot(true); G.fx.shake(0.1); vibrate(10); ch.kick = 1;
@@ -91,16 +113,27 @@ export class Player {
     this.fireCd -= dt; this.heat = Math.max(0, (this.heat || 0) - dt * 9);
     if (wants && this.reloadT <= 0 && this.ammo > 0) {
       ch.eye(_a); _a.y = 1.5; this.target.aimPoint(this.aimP, _a); ch.aimAt = this.aimP; this.peekHold = 0.45;
-      if (this.inCover && !this.peeking) { this.peeking = true; findPeek(this.slot, this.aimP, this.peekOff); }
-      const settled = !this.inCover || Math.hypot(ch.pos.x - this.slot.pos.x - this.peekOff.x, ch.pos.z - this.slot.pos.z - this.peekOff.z) < 0.3;
-      if (ch.crouchT < 0.4 && ch.aimT > 0.7 && settled && this.fireCd <= 0) this.shoot();
+      if (this.inCover) {
+        this.peekT -= dt;
+        if (!this.peeking || this.peekT <= 0 || this.lastAim.distanceToSquared(this.aimP) > 0.6) {
+          this.peekT = 0.25; this.lastAim.copy(this.aimP);
+          // keep the current firing position while it still works; otherwise find a new one
+          const keep = this.peeking && this.peekOK && this.clearFrom(this.slot.pos.x + this.peekOff.x, this.peekH, this.slot.pos.z + this.peekOff.z, this.aimP);
+          if (!keep) { this.peekOK = this.solvePeek(this.aimP); if (!this.peekOK) { this.peekOff.set(0, 0, 0); if (G.time - (this.blockT || 0) > 1.5) { this.blockT = G.time; G.ui.toast('No clear shot from this cover', 1.2); } } }
+          this.peeking = true;
+        }
+      }
+      const up = !this.inCover || this.peekOK; ch.raise = this.inCover && this.peekOK && this.peekH > 1.6;
+      const settled = !this.inCover || Math.hypot(ch.pos.x - this.slot.pos.x - this.peekOff.x, ch.pos.z - this.slot.pos.z - this.peekOff.z) < 0.22;
+      if (up && ch.crouchT < 0.4 && ch.aimT > 0.7 && settled && this.fireCd <= 0 && (!this.inCover || this.clearFrom(ch.pos.x, this.peekH, ch.pos.z, this.aimP))) this.shoot();
     } else {
-      this.peekHold -= dt; if (this.peekHold <= 0) { this.peeking = false; ch.aimAt = null; }
+      this.peekHold -= dt; if (this.peekHold <= 0) { this.peeking = false; ch.aimAt = null; ch.raise = false; }
     }
-    ch.crouch = this.inCover && !this.peeking;
+    ch.crouch = this.inCover && !(this.peeking && this.peekOK); // with no clean shot he stays down instead of standing up to hit his own cover
     if (this.inCover) {
       const tx = this.slot.pos.x + (this.peeking ? this.peekOff.x : 0), tz = this.slot.pos.z + (this.peeking ? this.peekOff.z : 0);
-      ch.pos.x = damp(ch.pos.x, tx, 16, dt); ch.pos.z = damp(ch.pos.z, tz, 16, dt); this.sameSlotT += dt;
+      const dx = tx - ch.pos.x, dz = tz - ch.pos.z, dd = Math.hypot(dx, dz), step = Math.min(dd, Math.max(dd * 14, 4.2) * dt); // quick settle, but a real sidestep along long cover
+      if (dd > 1e-4) { ch.pos.x += dx / dd * step; ch.pos.z += dz / dd * step; } ch.vel.set(dd > 0.3 ? dx / dd * 3 : 0, 0, dd > 0.3 ? dz / dd * 3 : 0); this.sameSlotT += dt;
     }
     ch.update(dt);
     this.ring.position.set(ch.pos.x, 0.04, ch.pos.z);

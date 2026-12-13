@@ -143,6 +143,7 @@ export class Character {
     this.speed = damp(this.speed, Math.hypot(this.vel.x, this.vel.z), 14, dt);
     this.crouchT = damp(this.crouchT, this.crouch ? 1 : 0, 13, dt);
     this.aimT = damp(this.aimT, this.aimAt ? 1 : 0, 16, dt);
+    this.raiseT = damp(this.raiseT || 0, this.raise ? 1 : 0, 12, dt);
     this.kick = damp(this.kick, 0, 18, dt); this.flinch.multiplyScalar(Math.exp(-7 * dt));
     this.phase += this.speed * dt * 2.3;
     // facing
@@ -156,8 +157,9 @@ export class Character {
     let tL = sw * 0.85 * run, tR = -sw * 0.85 * run, kL = 0.12 + Math.max(0, -cw) * 1.25 * run, kR = 0.12 + Math.max(0, cw) * 1.25 * run;
     tL = lerp(tL, -1.45, c); kL = lerp(kL, 1.7, c); tR = lerp(tR, 0.3, c); kR = lerp(kR, 2.0, c);
     let spine = 0.06 + run * 0.24 * (1 - a * 0.5) + c * 0.5 - k * 0.1, neck = -c * 0.35 - run * 0.12;
-    let rs = lerp(-0.35 + sw * 0.22 * run, -0.8, a) + k * 0.12, re = lerp(-1.15 - run * 0.15, -0.77, a) + k * 0.1;
-    let ls = lerp(-0.75 - sw * 0.18 * run, -1.25, a), le = lerp(-0.9, -0.35, a), lz = -0.5, rz = 0.12;
+    const lift = this.raiseT || 0; hipY += lift * 0.06;
+    let rs = lerp(-0.35 + sw * 0.22 * run, -0.8 - lift * 0.55, a) + k * 0.12, re = lerp(-1.15 - run * 0.15, -0.77 + lift * 0.55, a) + k * 0.1;
+    let ls = lerp(-0.75 - sw * 0.18 * run, -1.25 - lift * 0.4, a), le = lerp(-0.9, -0.35, a), lz = -0.5, rz = 0.12;
     if (this.pose === 'rope') { rs = ls = -2.9; re = le = -0.2; lz = -0.12; rz = 0.12; tL = -0.55; tR = -0.35; kL = 1.0; kR = 0.8; spine = 0.05; neck = 0.2; hipY = 0.95; }
     s.pelvis.pivot.position.y = hipY;
     s.pelvis.pivot.rotation.set(0, sw * 0.12 * run, 0);
