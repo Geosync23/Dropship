@@ -10,7 +10,7 @@ export const ui = {
     this.el = { hp: $('hpbar').firstElementChild, obj: $('obj'), foes: $('foes'), banner: $('banner'), action: $('action'), br: $('br'), ammo: $('ammo'), nade: $('nade'), reload: $('reload'), reticle: $('reticle'), hold: $('holdring'), vig: $('vig'), calls: $('callouts'), hint: $('hint') };
     this.el.action.addEventListener('click', () => { const cb = this.actionCb; if (!cb) return; this.clearAction(); audio.click(); cb(); });
     this.el.reload.addEventListener('click', () => G.player?.reload());
-    this.el.toast = $('toast'); this.el.mv = $('moveprompt');
+    this.el.toast = $('toast'); this.el.walk = $('walkbtn'); this.el.fade = $('fade'); this.el.cam = $('camctl'); this.el.mv = $('moveprompt');
     this.el.mv.addEventListener('click', () => { const cb = this.mvCb; this.movePrompt(); if (cb) { audio.click(); cb(); } });
     this.el.nade.addEventListener('click', () => { if (G.player && G.player.grenades > 0 && G.player.control) { G.nadeMode = !G.nadeMode; audio.click(); } });
     for (let i = 0; i < 4; i++) { const d = document.createElement('div'); d.className = 'callout'; this.el.calls.appendChild(d); this.callouts.push({ d, t: 0, ch: null }); }
@@ -23,12 +23,14 @@ export const ui = {
     const m = this.el.mv; this.mvCb = cb || null; if (!cb) { m.style.display = 'none'; return; }
     m.style.left = Math.max(80, Math.min(innerWidth - 80, x)) + 'px'; m.style.top = Math.max(70, y - 34) + 'px'; m.style.display = 'block'; this.mvT = 3.5;
   },
+  fade(cb) { const f = this.el.fade; f.style.opacity = 1; setTimeout(() => { cb(); setTimeout(() => { f.style.opacity = 0; }, 250); }, 650); },
   toast(text, dur = 1.8) { const t = this.el.toast; t.textContent = text; t.style.opacity = 1; this.toastT = dur; },
   setAction(text, cb) { this.actionCb = cb; this.el.action.textContent = text; this.el.action.style.display = 'block'; },
   clearAction() { this.actionCb = null; this.el.action.style.display = 'none'; },
   banner(title, sub = '', dur = 2.6) { const b = this.el.banner; b.children[0].textContent = title; b.children[1].textContent = sub; b.classList.add('on'); this.bannerT = dur; },
+  hint(html) { this.el.hint.innerHTML = html; this.el.hint.style.display = 'block'; this.hintT = 12; },
   objective(t) { this.el.obj.textContent = t; },
-  combatHud(on) { this.el.br.style.display = on ? 'flex' : 'none'; this.el.hint.style.display = on ? 'block' : 'none'; this.hintT = 14; },
+  combatHud(on) { this.el.br.style.display = on ? 'flex' : 'none'; this.el.hint.style.display = on ? 'block' : 'none'; this.hintT = 14; this._n = -1; },
   hurt() { this.el.vig.style.transition = 'none'; this.el.vig.style.opacity = 0.9; requestAnimationFrame(() => { this.el.vig.style.transition = 'opacity .6s'; this.el.vig.style.opacity = G.player && G.player.hp < 40 ? 0.45 : 0; }); },
   hitmark(head) { const r = this.el.reticle; r.classList.add(head ? 'head' : 'hit'); clearTimeout(this.hmT); this.hmT = setTimeout(() => r.classList.remove('hit', 'head'), 90); },
   callout(ch, text) {
@@ -47,7 +49,9 @@ export const ui = {
     if (this.mvT > 0) { this.mvT -= rdt; if (this.mvT <= 0 || P.dead) this.movePrompt(); }
     if (this.toastT > 0) { this.toastT -= rdt; if (this.toastT <= 0) e.toast.style.opacity = 0; }
     e.nade.classList.toggle('armed', !!G.nadeMode); e.reload.classList.toggle('armed', P.reloadT > 0);
-    const n = G.enemies.filter((x) => !x.dead).length; if (n !== this._n) { this._n = n; e.foes.innerHTML = n ? `Hostiles <b>${n}</b>` : ''; }
+    if (!G.chase) { const n = G.enemies.filter((x) => !x.dead).length; if (n !== this._n) { this._n = n; e.foes.innerHTML = n ? `Hostiles <b>${n}</b>` : ''; } }
+    const fw = !!G.freeWalk; if (fw !== this._fw) { this._fw = fw; e.walk.classList.toggle('armed', fw); }
+    const cm = !G.chase; if (cm !== this._cm) { this._cm = cm; e.cam.style.display = cm ? 'flex' : 'none'; e.walk.style.display = cm ? 'block' : 'none'; }
     if (this.bannerT > 0) { this.bannerT -= rdt; if (this.bannerT <= 0) e.banner.classList.remove('on'); }
     if (this.hintT > 0) { this.hintT -= rdt; if (this.hintT <= 0) e.hint.style.display = 'none'; }
     const o = {};

@@ -26,10 +26,10 @@ export class Enemy {
     const P = G.player.ch.pos, me = this.ch.pos; let best = null, bs = -1e9;
     _a.set(P.x, 1.5, P.z);
     if (!G.alert) { // not in contact yet: settle behind the nearest thing that shields them from the loading door
-      for (const s of G.slots) { if (s.dead || s.occupant || s.normal.x > -0.5 || s.pos.x < 8) continue; const sc = -Math.hypot(s.pos.x - me.x, s.pos.z - me.z) + rand(-1, 1); if (sc > bs) { bs = sc; best = s; } }
+      for (const s of G.slots) { if (s.dead || s.occupant || s.normal.x > -0.5 || s.cover.room !== this.room) continue; const sc = -Math.hypot(s.pos.x - me.x, s.pos.z - me.z) + rand(-1, 1); if (sc > bs) { bs = sc; best = s; } }
     } else
     for (const s of G.slots) {
-      if (s.dead || (s.occupant && s.occupant !== this)) continue;
+      if (s.dead || (s.occupant && s.occupant !== this) || s.cover.room !== this.room) continue;
       if (force && s === this.slot) continue;
       const d = Math.hypot(s.pos.x - P.x, s.pos.z - P.z); if (d < 8) continue;
       if (s.pos.x < P.x + 6 || s.cover.type === 'car') continue; // hold a line in front of the player: never beside or behind
@@ -42,7 +42,7 @@ export class Enemy {
     }
     if (!best) { // nothing usable: hold a spot in the open at range
       _d.set(me.x - P.x, 0, me.z - P.z); if (_d.lengthSq() < 0.01) _d.set(1, 0, 0); _d.normalize();
-      const pos = new THREE.Vector3(clamp(Math.max(P.x + 8, P.x + _d.x * 12), -10, ARENA.maxX - 1), 0, clamp(P.z + _d.z * 11, ARENA.minZ + 1, ARENA.maxZ - 1));
+      const pos = new THREE.Vector3(clamp(Math.max(P.x + 8, P.x + _d.x * 12), this.x0 + 2, this.x1 - 1), 0, clamp(P.z + _d.z * 11, ARENA.minZ + 1, ARENA.maxZ - 1));
       best = { pos, normal: _d.clone().negate(), cover: null, pseudo: true, occupant: null };
     }
     this.releaseSlot(); this.slot = best; best.occupant = this;
@@ -139,7 +139,7 @@ export class Director {
   release(e) { this.tokens.delete(e); }
   update(dt) {
     const P = G.player;
-    if (!G.alert && P.control && P.ch.pos.x > -15.5) { G.alert = true; const l = G.enemies.find((e) => !e.dead); if (l) G.ui.callout(l.ch, 'CONTACT!'); }
+    if (!G.alert && P.control && P.ch.pos.x > (G.alertX ?? -15.5)) { G.alert = true; const l = G.enemies.find((e) => !e.dead); if (l) G.ui.callout(l.ch, 'CONTACT!'); }
     const live = G.enemies.filter((e) => !e.dead && e.state !== 'wait' && e.state !== 'exit'); if (!live.length || P.dead || !G.alert) return;
     this.max = live.length >= 3 ? 2 : 1;
     const ready = live.filter((e) => e.state === 'cover' && e.suppress < 0.5 && !e.order), moving = live.some((e) => e.state === 'move');

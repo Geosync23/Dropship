@@ -120,9 +120,9 @@ export class Character {
     box(gun, gm, 0.04, 0.1, 0.16, 0, -0.1, -0.12); box(gun, am, 0.03, 0.14, 0.035, 0, -0.02, 0.07); box(gun, gm, 0.05, 0.18, 0.06, 0, -0.26, -0.01);
     this.muzzle = new THREE.Object3D(); this.muzzle.position.set(0, -0.62, 0.02); gun.add(this.muzzle);
   }
-  chest(out) { return out.set(this.pos.x, lerp(1.3, 0.55, this.crouchT), this.pos.z); }
-  head(out) { return out.set(this.pos.x, lerp(1.68, 0.88, this.crouchT), this.pos.z); }
-  eye(out) { return out.set(this.pos.x, lerp(1.5, 0.85, this.crouchT), this.pos.z); }
+  chest(out) { return out.set(this.pos.x, this.pos.y + (this.pose === 'ride' ? 0.95 : lerp(1.3, 0.55, this.crouchT)), this.pos.z); }
+  head(out) { return out.set(this.pos.x, this.pos.y + (this.pose === 'ride' ? 1.3 : lerp(1.68, 0.88, this.crouchT)), this.pos.z); }
+  eye(out) { return out.set(this.pos.x, this.pos.y + lerp(1.5, 0.85, this.crouchT), this.pos.z); }
   getMuzzle(out) { return this.muzzle.getWorldPosition(out); }
   setPath(p) { this.path = p || []; }
   // returns true when arrived / idle
@@ -161,6 +161,7 @@ export class Character {
     let rs = lerp(-0.35 + sw * 0.22 * run, -0.8 - lift * 0.55, a) + k * 0.12, re = lerp(-1.15 - run * 0.15, -0.77 + lift * 0.55, a) + k * 0.1;
     let ls = lerp(-0.75 - sw * 0.18 * run, -1.25 - lift * 0.4, a), le = lerp(-0.9, -0.35, a), lz = -0.5, rz = 0.12;
     if (this.pose === 'rope') { rs = ls = -2.9; re = le = -0.2; lz = -0.12; rz = 0.12; tL = -0.55; tR = -0.35; kL = 1.0; kR = 0.8; spine = 0.05; neck = 0.2; hipY = 0.95; }
+    if (this.pose === 'ride') { hipY = 0.62; tL = -1.35; tR = -1.35; kL = 1.5; kR = 1.5; spine = 0.25; neck = -0.2; if (!this.aimAt) { rs = ls = -1.0; re = le = -0.5; lz = -0.1; rz = 0.1; } }
     s.pelvis.pivot.position.y = hipY;
     s.pelvis.pivot.rotation.set(0, sw * 0.12 * run, 0);
     s.torso.pivot.rotation.set(spine + this.flinch.x, this.flinch.y - sw * 0.1 * run, this.flinch.z);

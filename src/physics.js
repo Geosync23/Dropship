@@ -12,7 +12,7 @@ export function createWorld() {
   // ground slab + arena containment
   const ground = G.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -1, 0));
   const c = G.world.createCollider(
-    RAPIER.ColliderDesc.cuboid(120, 1, 120).setFriction(0.9).setCollisionGroups(groups(GROUP.WORLD, 0xffff)), ground);
+    RAPIER.ColliderDesc.cuboid(700, 1, 700).setFriction(0.9).setCollisionGroups(groups(GROUP.WORLD, 0xffff)), ground);
   G.colliderInfo.set(c.handle, { type: 'world', mat: 'asphalt' });
   return G.world;
 }

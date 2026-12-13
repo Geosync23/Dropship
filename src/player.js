@@ -29,7 +29,7 @@ export class Player {
     const slots = cover.slots.filter((s) => !s.dead && (!s.occupant || s.occupant === this));
     if (!slots.length) return this.orderMove(tap);
     const threats = G.enemies.filter((e) => !e.dead && e.state !== 'wait').map((e) => new THREE.Vector3(e.ch.pos.x, 1.5, e.ch.pos.z));
-    if (!threats.length) threats.push(new THREE.Vector3(18, 1.5, 0));
+    if (!threats.length) threats.push(new THREE.Vector3(this.ch.pos.x + 22, 1.5, 0));
     let best = null, bs = -1e9;
     for (const s of slots) {
       _a.set(s.pos.x, 0.55, s.pos.z); let blocked = 0; for (const t of threats) if (!losClear(t, _a)) blocked++;
@@ -50,7 +50,7 @@ export class Player {
     if (best) this.orderCover(best, this.ch.pos);
   }
   // the rifle only comes up from cover
-  orderFire(target, hold = true, retarget = false) { if (!this.control || this.dead || !this.inCover) return; this.target = target; if (!retarget) this.burstLeft = 3; this.fireHeld = hold; G.alert = true; if (this.ammo <= 0 && this.reloadT <= 0) this.reload(); }
+  orderFire(target, hold = true, retarget = false) { if (!this.control || this.dead || !(this.inCover || this.gunner)) return; this.target = target; if (!retarget) this.burstLeft = 3; this.fireHeld = hold; G.alert = true; if (this.ammo <= 0 && this.reloadT <= 0) this.reload(); }
   releaseFire() { this.fireHeld = false; }
   reload() { if (this.reloadT > 0 || this.ammo === this.mag || this.dead) return; this.reloadT = 1.35; audio.reload(); }
   grenade(point) {
@@ -90,9 +90,10 @@ export class Player {
   }
   shoot() {
     const ch = this.ch;
-    _a.set(ch.pos.x, this.inCover ? this.peekH : 1.5, ch.pos.z); _d.subVectors(this.aimP, _a).normalize();
+    if (this.gunner) _a.copy(G.camera.position); else _a.set(ch.pos.x, this.inCover ? this.peekH : 1.5, ch.pos.z); // door gunner: what you touch is what you hit
+    _d.subVectors(this.aimP, _a).normalize();
     const sp = 0.003 + Math.min(0.01, this.heat * 0.0016); this.heat = Math.min(8, (this.heat || 0) + 1); _d.x += rand(-sp, sp); _d.y += rand(-sp, sp) * 0.6; _d.z += rand(-sp, sp); _d.normalize();
-    ch.getMuzzle(_m); if (_m.y < _a.y - 0.12) _m.copy(_a).addScaledVector(_d, 0.65); // gun is held up over the cover
+    ch.getMuzzle(_m); if (!this.gunner && _m.y < _a.y - 0.12) _m.copy(_a).addScaledVector(_d, 0.65); // gun is held up over the cover
     fireBullet({ origin: _a, dir: _d, team: 'player', dmg: 36, chunkDmg: 34, muzzle: _m });
     G.fx.muzzle(_m, _d, 1); _b.set(-Math.cos(ch.yaw), 0, Math.sin(ch.yaw)); G.fx.casing(_m, _b);
     audio.shot(true); G.fx.shake(0.1); vibrate(10); ch.kick = 1;
@@ -102,6 +103,15 @@ export class Player {
   update(dt) {
     const ch = this.ch;
     if (this.dead) { ch.update(dt); return; }
+    if (this.gunner) { // riding the dropship door: no cover, just the gun
+      this.sinceHit += dt; if (this.sinceHit > 3.5) this.hp = Math.min(100, this.hp + 20 * dt);
+      if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.ammo = this.mag; }
+      if (this.target && !this.target.alive()) { this.target = null; this.fireHeld = false; this.burstLeft = 0; }
+      this.fireCd -= dt; this.heat = Math.max(0, (this.heat || 0) - dt * 9);
+      if (this.target && (this.burstLeft > 0 || this.fireHeld) && this.reloadT <= 0 && this.ammo > 0) { this.target.aimPoint(this.aimP); ch.aimAt = this.aimP; this.peekHold = 0.5; if (ch.aimT > 0.6 && this.fireCd <= 0) this.shoot(); }
+      else { this.peekHold -= dt; if (this.peekHold <= 0) ch.aimAt = null; }
+      ch.crouch = false; ch.update(dt); this.ring.visible = false; return;
+    }
     if (!this.control) { ch.update(dt); this.ring.position.set(ch.pos.x, 0.04, ch.pos.z); this.ring.visible = ch.pos.y < 0.1 && ch.root.visible; return; }
     this.sinceHit += dt; if (this.sinceHit > 3.5) this.hp = Math.min(100, this.hp + 20 * dt);
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.ammo = this.mag; }

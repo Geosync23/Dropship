@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>DROPSHIP — Combat Prototype</title>
-<meta name="claude:search" content="Dropship is a playable isometric 3D cover-shooter prototype for touchscreens. You open a hovering dropship's bay doors, fast-rope into a run-down near-future city street, then move cover to cover by double-tapping and hold to fire while clearing a warehouse of hostiles. Everything is physics driven: ragdolls, destructible cover, debris, explosive barrels and grenades. Also known as a real-time tactics action game or touch cover shooter.">
+<meta name="claude:search" content="Dropship is a playable isometric 3D cover-shooter prototype for touchscreens. You open a hovering dropship's bay doors, fast-rope into a run-down near-future city street, then fight room to room through a compound, steal an asset, and chase an armoured truck down a highway from the dropship's door gun. Everything is physics driven: ragdolls, destructible cover, debris, explosive barrels and grenades. Also known as a real-time tactics action game or touch cover shooter.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #15171a; color: #e8e6df; font-family: "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
@@ -15,7 +15,10 @@
   #hpbar { height: 10px; margin-top: 4px; background: rgba(10,12,14,0.6); border: 1px solid rgba(255,255,255,0.35); transform: skewX(-18deg); }
   #hpbar i { display: block; height: 100%; width: 100%; background: #35d6ff; transition: width .12s; }
   #obj { text-align: center; flex: 1; font-weight: bold; opacity: .9; }
-  #foes { text-align: right; min-width: 90px; }
+  #foes { margin-top: 8px; min-height: 22px; }
+  #camctl { display: flex; gap: 8px; pointer-events: auto; }
+  #hud .btn.cam { min-width: 0; width: 46px; height: 46px; padding: 0; font-size: 24px; line-height: 44px; letter-spacing: 0; }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity .6s; pointer-events: none; }
   #foes b { font-size: 20px; color: #ff6a4a; }
   #banner { position: absolute; top: 13%; left: 0; right: 0; text-align: center; opacity: 0; transition: opacity .35s; text-shadow: 0 2px 10px #000; }
   #banner.on { opacity: 1; }
@@ -41,7 +44,7 @@
   #holdring { position: absolute; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; border: 3px solid rgba(255,255,255,.35); display: none; }
   @keyframes holdfill { from { transform: scale(.25); border-color: rgba(255,255,255,.3); } to { transform: scale(1); border-color: #35d6ff; box-shadow: 0 0 14px #35d6ff; } }
   #moveprompt { position: absolute; display: none; transform: translate(-50%, -100%) skewX(-12deg); padding: 12px 18px; font-size: 14px; font-weight: bold; white-space: nowrap; background: rgba(53,214,255,.92); color: #0c1114 !important; border: 2px solid #d9f6ff; box-shadow: 0 0 18px rgba(53,214,255,.6); }
-  #toast { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); padding: 7px 14px; font-size: 13px; font-weight: bold; background: rgba(16,20,24,.82); border-left: 3px solid #35d6ff; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+  #toast { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); padding: 7px 14px; font-size: 13px; font-weight: bold; background: rgba(16,20,24,.82); border-left: 3px solid #35d6ff; opacity: 0; transition: opacity .25s; max-width: 72vw; text-align: center; line-height: 1.5; }
   #vig { position: absolute; inset: 0; box-shadow: inset 0 0 120px 30px rgba(200,20,10,.85); opacity: 0; transition: opacity .5s; }
   .callout { position: absolute; transform: translate(-50%, -100%); padding: 2px 7px; font-size: 11px; font-weight: bold; background: rgba(120,20,12,.85); border-left: 3px solid #ff5a3a; white-space: nowrap; opacity: 0; transition: opacity .2s; }
   #hint { position: absolute; left: 12px; bottom: 14px; font-size: 11px; line-height: 1.7; opacity: .75; text-shadow: 0 1px 3px #000; max-width: 40vw; display: none; }
@@ -57,18 +60,19 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud">
-  <div id="top"><div id="hpwrap">Vitals<div id="hpbar"><i></i></div></div><div id="obj"></div><div id="foes"></div></div>
+  <div id="top"><div id="hpwrap">Vitals<div id="hpbar"><i></i></div><div id="foes"></div></div><div id="obj"></div><div id="camctl"><button class="btn cam" id="camL" aria-label="Rotate view left">&#x27F2;</button><button class="btn cam" id="camR" aria-label="Rotate view right">&#x27F3;</button></div></div>
   <div id="banner"><h2></h2><p></p></div>
   <div id="reticle"></div>
   <div id="toast"></div>
   <button id="moveprompt">Move to cover</button>
   <div id="callouts"></div>
   <div id="vig"></div>
-  <div id="hint">Move: double-tap cover, then press Move to cover<br>Fire: touch and hold, exactly where you touch<br>You only move cover to cover</div>
+  <div id="hint">Double-tap cover, then Move to cover<br>Hold to fire, exactly where you touch<br>&#x27F2; &#x27F3; rotate the view</div>
   <button id="action"></button>
-  <div id="br"><div id="ammo"><b>40</b> / 40</div><button class="btn" id="reload">Reload</button><button class="btn" id="nade">Frag <b>3</b></button></div>
+  <div id="br"><div id="ammo"><b>40</b> / 40</div><button class="btn" id="reload">Reload</button><button class="btn" id="nade">Frag <b>3</b></button><button class="btn" id="walkbtn">Free walk</button></div>
 </div>
-<div class="overlay" id="start"><h1>DROP<span>SHIP</span></h1><p>Combat prototype &middot; warehouse assault<br>Move cover to cover: double-tap a piece of cover, then press Move to cover<br>From cover, touch and hold to fire exactly where you touch &middot; no lock-on</p><button class="go" id="go">Deploy</button><p id="loading">Spinning up&hellip;</p></div>
+<div id="fade"></div>
+<div class="overlay" id="start"><h1>DROP<span>SHIP</span></h1><p>One full mission &middot; about five minutes<br>Fight room to room: double-tap cover, then press Move to cover &middot; hold to fire exactly where you touch<br>Free walk for the objective room &middot; rotate the view top right &middot; then a highway chase from the door gun</p><button class="go" id="go">Deploy</button><p id="loading">Spinning up&hellip;</p></div>
 <div class="overlay" id="end"><h1 id="endT"></h1><p id="endP"></p><button class="go" id="again">Redeploy</button></div>
 <div id="err"></div>
 <script type="module" src="/src/main.js"></script>

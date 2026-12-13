@@ -1,32 +1,32 @@
 import * as THREE from 'three';
-import { G, GROUP, groups, rand, clamp, damp, ARENA } from './g.js';
+import { G, S, GROUP, groups, clamp, damp, ARENA } from './g.js';
 import { initPhysics, createWorld, raycast, MASK_ALL } from './physics.js';
 import { Nav } from './nav.js';
 import { FX } from './fx.js';
 import { audio } from './audio.js';
 import { Chunks, Props } from './cover.js';
-import { buildEnvironment, buildLevel, W } from './warehouse.js';
+import { buildStatic, buildRoom, updateDoors, updateWallCuts } from './compound.js';
 import { Player } from './player.js';
-import { Enemy, Director } from './enemy.js';
+import { Director } from './enemy.js';
 import { Dropship } from './vehicles.js';
-import { explode, updateGrenades, smartAim, vibrate } from './combat.js';
+import { explode, updateGrenades, vibrate } from './combat.js';
+import { spawnRoomEnemies, updateMission, setFreeWalk, startAtRoom } from './mission.js';
+import { Chase } from './chase.js';
 import { ui } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
 let renderer, camera, last = 0, running = false;
-const S = { phase: 'title', step: 0, t: 0, stopT: 0, stopScale: 1, slowT: 0, slowScale: 1, wave: 0, waveT: -1, endT: -1, quick: false };
 const focus = new THREE.Vector3(-22, 3, 0), camDir = new THREE.Vector3(-0.28, 0.95, 1).normalize();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
-const INSIDE = [[13.5, -1.5], [17.5, 4.5], [19, -6], [22, 1.5]], REINFORCE = 4;
 
-function newGame(quick) {
+function newGame(quick, startAt) {
   for (const k of Object.keys(G)) if (k !== 'world' && k !== 'camera') delete G[k];
   const scene = G.scene = new THREE.Scene(); G.camera = camera; G.time = 0;
-  G.covers = []; G.slots = []; G.enemies = []; G.ragdolls = []; G.grenades = []; G.nadeMode = false; G.alert = false; G.ui = ui;
+  G.covers = []; G.slots = []; G.enemies = []; G.ragdolls = []; G.grenades = []; G.nadeMode = false; G.alert = false; G.freeWalk = false; G.ui = ui;
   createWorld(); G.nav = new Nav(ARENA.minX, ARENA.maxX, ARENA.minZ, ARENA.maxZ, 0.5);
   G.fx = new FX(scene); G.chunks = new Chunks(scene); G.props = new Props(scene);
-  buildEnvironment(scene); buildLevel();
+  buildStatic(scene);
   G.explode = explode;
   G.hitstop = (dur, scale = 0.05) => { S.stopT = dur; S.stopScale = scale; };
   G.onCoverDead = (cv) => { if (G.player.slot && G.player.slot.cover === cv) ui.toast('Cover destroyed — double-tap other cover'); for (const s of cv.slots) s.dead = true; G.slots = G.slots.filter((s) => !s.dead); const f = cv.fp; G.nav.block(f.minX - 0.3, f.maxX + 0.3, f.minZ - 0.3, f.maxZ + 0.3, -1); audio.crumble(1); };
@@ -37,15 +37,27 @@ function newGame(quick) {
     else if (Math.random() < 0.5) ui.callout(left[(Math.random() * left.length) | 0].ch, head ? 'SNIPER!' : 'MAN DOWN!');
   };
   G.onPlayerDead = () => { S.endT = 2.2; S.slowT = 1.5; S.slowScale = 0.3; ui.clearAction(); };
+  G.startChase = startChase;
   G.director = new Director(); G.player = new Player(); G.player.ch.root.visible = false;
+  Object.assign(S, { phase: 'intro', step: 0, t: 0, endT: -1, quick, stopT: 0, slowT: 0, room: 0, roomLive: false, nextT: 0, obj: null, objAction: null, hasAsset: false, cs: 0, ct: 0, tv: 0, boardAsk: false, fading: false, dog: null, truck: null, dist: 0, camRot: 0, camRotCur: 0 });
+  if (!startAt) S.t0 = performance.now();
+  ui.combatHud(false); ui.clearAction(); ui.movePrompt(); $('end').style.display = 'none';
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase };
+  if (startAt === 'chase') { startChase(); return; }
+  if (startAt && startAt.startsWith('room')) { startAtRoom(+startAt.slice(4)); ui.combatHud(true); focus.copy(G.player.ch.pos); return; }
+  buildRoom(0); spawnRoomEnemies(0);
   G.ship = new Dropship(quick);
-  // the first group is already inside, working the floor
-  for (const [ex, ez] of INSIDE) { const pos = new THREE.Vector3(ex, 0, ez); G.enemies.push(new Enemy(pos, pos.clone(), 0, 'guard')); }
-  Object.assign(S, { phase: 'intro', step: 0, t: 0, wave: 0, waveT: -1, endT: -1, quick, stopT: 0, slowT: 0, waveLive: false });
-  ui.objective('Insertion'); ui.combatHud(false); ui.clearAction(); $('end').style.display = 'none';
-  if (!quick) ui.banner('SECTOR 9', 'Old Kessler district · 17:42', 3.5);
+  ui.objective('Insertion');
+  if (!quick) ui.banner('SECTOR 9', 'Kessler freight compound · 17:42', 3.5);
   focus.set(-28, 6, 0);
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase };
+}
+
+function startChase() {
+  if (G.ship && !G.ship.gone) G.ship.dispose();
+  S.phase = 'chase'; S.checkpoint = 'chase'; G.enemies = []; G.freeWalk = false; S.camRot = 0;
+  G.chase = new Chase(); focus.copy(G.chase.focus);
+  window.__G = G; window.__S = S;
 }
 
 // ---------- intro: ship arrives, doors, ropes, fast-rope ----------
@@ -64,38 +76,38 @@ function updateIntro(dt) {
     if (d >= 1) {
       S.step = 7; ch.pos.y = 0; ch.pose = 'normal'; P.control = true; ch.crouchT = 0.8; ship.leave();
       G.fx.dust(ch.pos, 14, 0.5, 3.5, 1.6, 0.58, 0.4); audio.thud(1.4); G.fx.shake(0.3); vibrate(30);
-      S.phase = 'combat'; S.wave = 1; S.waveLive = true; ui.combatHud(true); ui.objective('Clear the warehouse'); ui.banner('BOOTS DOWN', 'Hostiles inside · double-tap cover, then press Move to cover', 3.5);
+      S.phase = 'rooms'; ui.combatHud(true); ui.objective('Clear the loading bay'); ui.banner('BOOTS DOWN', 'Hostiles inside · double-tap cover, then press Move to cover', 3.5);
     }
   }
 }
 
-function spawnReinforcements() {
-  ui.banner('REINFORCEMENTS', 'East shutter is opening', 2.6); ui.objective('Second group'); audio.alarm(); audio.clunk();
-  const sh = G.shutter; sh.opening = true; G.world.removeRigidBody(sh.body);
-  for (let k = 0; k < REINFORCE; k++) G.enemies.push(new Enemy(new THREE.Vector3(W.eastX + 2.2 + k * 0.5, 0, rand(-1.2, 1.2)), new THREE.Vector3(W.eastX - 2.2 - rand(0, 1.5), 0, rand(-1.6, 1.6)), 1.4 + k * 0.7, 'guard'));
-  S.waveLive = true;
-}
-
 // ---------- camera ----------
 function updateCamera(rdt) {
-  const portrait = innerHeight > innerWidth, aspect = innerWidth / innerHeight;
-  _a.set(portrait ? -1 : -0.28, portrait ? 1.08 : 0.95, portrait ? 0.4 : 1).normalize(); camDir.lerp(_a, 1 - Math.exp(-3 * rdt)).normalize();
-  let dist = portrait ? 46 : clamp(30 * 1.9 / aspect, 30, 46);
-  const P = G.player, ship = G.ship;
-  if (S.phase === 'intro' || (ship && !ship.gone && ship.state !== 'leave' && S.step < 7)) {
-    _b.set(clamp(ship.g.position.x, -44, -20) + 2, ship.g.position.y * 0.5, ship.g.position.z * 0.6); dist *= 1.12;
-  } else {
-    _b.copy(P.dead ? P.ch.parts.torso.mesh.position : P.ch.pos); _b.y = 0.8;
-    const live = G.enemies.filter((e) => !e.dead && e.state !== 'wait');
-    if (live.length && !P.dead) { _c.set(0, 0, 0); for (const e of live) _c.add(e.ch.pos); _c.multiplyScalar(1 / live.length); _c.y = 0.8; _b.lerp(_c, 0.4); }
-    else if (!P.dead) _b.x += portrait ? 6 : 4;
-    const sep = live.length && !P.dead ? Math.hypot(_c.x - P.ch.pos.x, _c.z - P.ch.pos.z) : 10;
-    dist *= clamp(0.62 + sep * 0.024, 0.7, 1.05);
+  if (S.phase === 'chase' || (S.phase === 'won' && G.chase)) { const f = G.chase.camera(camera, rdt); focus.copy(f); }
+  else {
+    const portrait = innerHeight > innerWidth, aspect = innerWidth / innerHeight;
+    S.camRotCur = damp(S.camRotCur, S.camRot, 6, rdt);
+    const base = portrait ? Math.atan2(-1, 0.4) : Math.atan2(-0.28, 1), az = base + S.camRotCur, h = portrait ? 1.08 : 1.04;
+    camDir.set(Math.sin(az) * h, portrait ? 1.08 : 0.95, Math.cos(az) * h).normalize();
+    let dist = portrait ? 46 : clamp(30 * 1.9 / aspect, 30, 46);
+    const P = G.player, ship = G.ship;
+    if (S.phase === 'intro') { _b.set(clamp(ship.g.position.x, -44, -20) + 2, ship.g.position.y * 0.5, ship.g.position.z * 0.6); dist *= 1.12; }
+    else if (S.phase === 'ambush' && S.cs >= 3 && ship && !ship.gone) { _b.set(P.ch.pos.x, Math.max(1, ship.g.position.y * 0.45), P.ch.pos.z); dist *= 1.1; }
+    else if (S.phase === 'ambush' && S.cs === 2 && S.truck) { _b.copy(P.ch.pos).lerp(S.truck.g.position, 0.35); _b.y = 0.8; }
+    else {
+      _b.copy(P.dead ? P.ch.parts.torso.mesh.position : P.ch.pos); _b.y = 0.8;
+      const live = G.enemies.filter((e) => !e.dead && e.state !== 'wait');
+      if (live.length && !P.dead) { _c.set(0, 0, 0); for (const e of live) _c.add(e.ch.pos); _c.multiplyScalar(1 / live.length); _c.y = 0.8; _b.lerp(_c, 0.4); }
+      const sep = live.length && !P.dead ? Math.hypot(_c.x - P.ch.pos.x, _c.z - P.ch.pos.z) : 10;
+      dist *= clamp(0.62 + sep * 0.024, 0.7, 1.05);
+    }
+    S.dist = damp(S.dist || dist, dist, 2, rdt); dist = S.dist;
+    focus.lerp(_b, 1 - Math.exp(-2.6 * rdt));
+    camera.position.copy(focus).addScaledVector(camDir, dist); camera.lookAt(focus);
+    updateWallCuts(camDir, G.player.ch.pos);
   }
-  S.dist = damp(S.dist || dist, dist, 2, rdt); dist = S.dist;
-  focus.lerp(_b, 1 - Math.exp(-2.6 * rdt));
-  camera.position.copy(focus).addScaledVector(camDir, dist);
-  camera.lookAt(focus);
+  // sun and its shadow frustum travel with the view
+  const sun = G.sun; sun.target.position.set(Math.round(focus.x), 0, Math.round(focus.z)); sun.position.set(sun.target.position.x - 20, 34, sun.target.position.z + 16); sun.target.updateMatrixWorld();
   const tr = G.fx.trauma * G.fx.trauma, t = performance.now() * 0.001;
   camera.position.x += Math.sin(t * 71) * tr * 0.55; camera.position.y += Math.sin(t * 83 + 1) * tr * 0.55; camera.rotation.z += Math.sin(t * 67 + 2) * tr * 0.02;
 }
@@ -105,34 +117,10 @@ const pointers = new Map(), rc = new THREE.Raycaster(), ndc = new THREE.Vector2(
 const PICK = groups(0xffff, GROUP.WORLD | GROUP.CHUNK);
 function groundPoint(out) { const r = rc.ray; if (r.direction.y > -0.01) return null; const t = -r.origin.y / r.direction.y; return out.copy(r.origin).addScaledVector(r.direction, t); }
 function setRay(x, y) { ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); rc.setFromCamera(ndc, camera); }
-// hostile or barrel near the touch point
-function findTarget(x, y, radius) {
-  let best = null, bd = radius;
-  for (const e of G.enemies) {
-    if (e.dead || !e.ch.root.visible) continue;
-    for (const p of [e.ch.chest(_a), e.ch.head(_b)]) { ui.project(p, o2); const d = Math.hypot(o2.x - x, o2.y - y); if (d < bd) { bd = d; best = e; } }
-  }
-  if (best) { const e = best; return { alive: () => !e.dead, aimPoint: (out, from) => smartAim(from, e.ch, out) }; }
-  for (const p of G.props.list) {
-    if (p.gone || !p.explosive) continue; ui.project(p.mesh.position, o2);
-    if (Math.hypot(o2.x - x, o2.y - y) < 30) return { alive: () => !p.gone, aimPoint: (out) => out.copy(p.mesh.position) };
-  }
-  return null;
-}
-// deliberate relocation: cover under the finger, else the ground point
-function moveTo(x, y) {
-  const P = G.player; setRay(x, y);
-  const hit = raycast(rc.ray.origin, rc.ray.direction, 200, PICK);
-  if (hit && hit.info.type === 'chunk' && hit.info.chunk.cover && !hit.info.chunk.cover.dead) { P.orderCover(hit.info.chunk.cover, hit.point); return; }
-  const gp = groundPoint(_d); if (!gp) return;
-  gp.x = clamp(gp.x, ARENA.minX + 0.4, ARENA.maxX - 0.4); gp.z = clamp(gp.z, ARENA.minZ + 0.4, ARENA.maxZ - 0.4);
-  for (const s of G.slots) if (!s.dead && s.cover.chunks.length && Math.hypot(s.pos.x - gp.x, s.pos.z - gp.z) < 0.75) { P.orderCover(s.cover, gp); return; }
-  P.orderMove(gp);
-}
 // fire control: no lock-on. The aim is the exact 3D point under the finger: the first thing the pixel's ray touches
 // (a body, a crate, a wall, the floor), and rounds go precisely there.
 const notMe = (col) => { const i = G.colliderInfo.get(col.handle); return !(i && i.type === 'char' && (i.ch === G.player.ch || i.ch.dead)); };
-function pixelHit(x, y) { setRay(x, y); return raycast(rc.ray.origin, rc.ray.direction, 300, MASK_ALL, notMe); }
+function pixelHit(x, y) { setRay(x, y); return raycast(rc.ray.origin, rc.ray.direction, 400, MASK_ALL, notMe); }
 function aimAt(x, y, retarget) {
   const P = G.player, hit = pixelHit(x, y); if (!hit) return;
   const pt = hit.point.clone(); if (pt.y < 0.05) pt.y = 0.05;
@@ -146,12 +134,17 @@ function coverUnder(x, y) {
   for (const s of G.slots) if (!s.dead && s.cover.chunks.length && Math.hypot(s.pos.x - gp.x, s.pos.z - gp.z) < 0.8) return { cover: s.cover, point: gp.clone() };
   return null;
 }
+function walkTo(x, y) {
+  setRay(x, y); const gp = groundPoint(_d); if (!gp) return;
+  gp.x = clamp(gp.x, ARENA.minX + 0.4, ARENA.maxX - 0.4); gp.z = clamp(gp.z, ARENA.minZ + 0.4, ARENA.maxZ - 0.4); G.player.orderMove(gp);
+}
 let lastTap = { cover: null, t: 0 };
 function down(e) {
   const P = G.player; if (!P || !P.control || P.dead) return null;
-  const x = e.clientX, y = e.clientY, now = performance.now();
+  const x = e.clientX, y = e.clientY;
   if (G.nadeMode) { G.nadeMode = false; setRay(x, y); const gp = groundPoint(_d); if (gp) P.grenade(gp); return null; }
   ui.movePrompt();
+  if (P.gunner) { aimAt(x, y, false); return { mode: 'fire', t: 0 }; }
   // Combat movement is cover to cover only: double-tap a piece of cover, then confirm with the Move to cover button.
   const ph = P.inCover ? pixelHit(x, y) : null, cu = ph && ph.info.type === 'char' ? null : coverUnder(x, y);
   if (cu && (!P.slot || cu.cover !== P.slot.cover || !P.inCover)) {
@@ -160,15 +153,17 @@ function down(e) {
     return p;
   }
   if (P.inCover) { aimAt(x, y, false); return { mode: 'fire', t: 0 }; }
-  ui.toast(P.slot ? 'Moving to cover' : 'Double-tap cover to move there', 1.4);
+  if (G.freeWalk) { walkTo(x, y); return { mode: 'move', t: 0 }; }
+  ui.toast(P.slot ? 'Moving to cover' : 'Double-tap cover to move there · or switch on Free walk', 1.6);
   return null;
 }
 function bindInput() {
   canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.init(); const p = down(e); if (p) pointers.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } });
   canvas.addEventListener('pointermove', (e) => {
-    const p = pointers.get(e.pointerId); if (!p) return; const now = performance.now();
-    if (p.mode === 'ask') { if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 26) return; clearTimeout(p.timer); if (!G.player.inCover) { p.mode = 'none'; return; } p.mode = 'fire'; }
-    if (p.mode === 'fire') { if (!G.player.inCover) return; aimAt(e.clientX, e.clientY, true); return; }
+    const p = pointers.get(e.pointerId); if (!p) return; const now = performance.now(), P = G.player;
+    if (p.mode === 'ask') { if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 26) return; clearTimeout(p.timer); if (!P.inCover) { p.mode = G.freeWalk ? 'move' : 'none'; return; } p.mode = 'fire'; }
+    if (p.mode === 'fire') { if (!P.inCover && !P.gunner) return; aimAt(e.clientX, e.clientY, true); return; }
+    if (p.mode === 'move' && G.freeWalk && !P.slot && now - p.t > 90) { p.t = now; walkTo(e.clientX, e.clientY); }
   });
   const up = (e) => {
     const p = pointers.get(e.pointerId); pointers.delete(e.pointerId); if (!p) return;
@@ -176,13 +171,16 @@ function bindInput() {
     if (p.mode === 'ask') {
       clearTimeout(p.timer); if (e.type !== 'pointerup') return; const now = performance.now();
       if (lastTap.cover === p.cu.cover && now - lastTap.t < 550) { lastTap.cover = null; ui.movePrompt(p.x, p.y, () => G.player.orderCover(p.cu.cover, p.cu.point)); }
-      else { lastTap = { cover: p.cu.cover, t: now }; if (!G.player.inCover) ui.toast('Double-tap cover to move there', 1.2); }
+      else { lastTap = { cover: p.cu.cover, t: now }; if (!G.player.inCover) { if (G.freeWalk) walkTo(p.x, p.y); else ui.toast('Double-tap cover to move there', 1.2); } }
     }
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  addEventListener('keydown', (e) => { if (e.key === 'r') G.player?.reload(); if (e.key === 'g') { G.nadeMode = true; } });
+  addEventListener('keydown', (e) => { if (e.key === 'r') G.player?.reload(); if (e.key === 'g') G.nadeMode = true; if (e.key === 'q') S.camRot -= Math.PI / 4; if (e.key === 'e') S.camRot += Math.PI / 4; });
   addEventListener('resize', resize);
+  $('camL').addEventListener('click', () => { S.camRot -= Math.PI / 4; audio.click(); });
+  $('camR').addEventListener('click', () => { S.camRot += Math.PI / 4; audio.click(); });
+  $('walkbtn').addEventListener('click', () => { const P = G.player; if (!P || !P.control || P.dead || P.gunner) return; setFreeWalk(!G.freeWalk); audio.click(); });
 }
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(innerWidth, innerHeight, false);
@@ -193,21 +191,14 @@ function resize() {
 function update(dt, rdt) {
   const P = G.player;
   if (S.phase === 'intro') updateIntro(dt);
-  G.ship.update(dt);
+  if (S.phase === 'chase' || (S.phase === 'won' && G.chase)) G.chase.update(dt, rdt); else updateMission(dt);
+  if (G.ship) G.ship.update(dt);
   P.update(dt);
   for (const e of G.enemies) e.update(dt);
+  for (const r of G.ragdolls) if (r.dead && !r.disposed) r.syncRagdoll();
   G.director.update(dt);
-  const sh = G.shutter; if (sh.opening && sh.open < 1) { sh.open = Math.min(1, sh.open + dt * 0.8); sh.mesh.position.y = 1.375 + sh.open * 2.6; sh.mesh.scale.y = 2.75 * (1 - sh.open * 0.85); }
-  updateGrenades(dt);
-  if (S.phase === 'combat') {
-    if (S.waveT > 0) { S.waveT -= dt; if (S.waveT <= 0) { spawnReinforcements(); S.wave = 2; } }
-    else if (S.waveLive && G.enemies.every((e) => e.dead) && S.endT < 0 && !P.dead) {
-      S.waveLive = false;
-      if (S.wave < 2) { S.waveT = 5; ui.banner('FLOOR CLEAR', 'Reload. Hold your cover.', 2.6); }
-      else { S.endT = 3; S.phase = 'won'; ui.objective('Warehouse secure'); }
-    }
-  }
-  if (S.endT > 0) { S.endT -= rdt; if (S.endT <= 0) { S.endT = -1; ui.combatHud(false); if (P.dead) ui.end('K.I.A.', 'Cover is temporary. Keep moving.'); else ui.end('AREA <span>SECURE</span>', 'Warehouse cleared. Dropship returning for extraction.'); } }
+  updateDoors(dt); updateGrenades(dt);
+  if (S.endT > 0) { S.endT -= rdt; if (S.endT <= 0) { S.endT = -1; ui.combatHud(false); if (P.dead) ui.end('K.I.A.', S.checkpoint === 'chase' ? 'Redeploy puts you back on the door gun.' : S.checkpoint ? 'Redeploy restarts this room.' : 'Cover is temporary. Keep moving.'); } }
   if (dt > 0) {
     const steps = dt > 1 / 45 ? 2 : 1; G.world.timestep = dt / steps;
     for (let i = 0; i < steps; i++) G.world.step();
@@ -232,15 +223,16 @@ async function boot() {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; renderer.outputColorSpace = THREE.SRGBColorSpace;
-    camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 400);
+    camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 500);
     await initPhysics(); ui.init(); bindInput(); resize();
-    newGame(false); running = false; updateCamera(1); renderer.render(G.scene, camera);
+    S.checkpoint = null; newGame(false); running = false; updateCamera(1); renderer.render(G.scene, camera);
     $('loading').textContent = 'Best in landscape · sound on';
-    const go = () => { audio.init(); $('start').style.display = 'none'; last = performance.now(); running = true; };
+    const go = () => { audio.init(); $('start').style.display = 'none'; last = performance.now(); running = true; S.t0 = performance.now(); };
     $('go').addEventListener('click', go);
-    $('again').addEventListener('click', () => { audio.init(); newGame(true); last = performance.now(); running = true; });
+    $('again').addEventListener('click', () => { audio.init(); const won = S.phase === 'won'; if (won) S.checkpoint = null; newGame(true, won ? null : S.checkpoint); last = performance.now(); running = true; });
     requestAnimationFrame(frame);
     if (location.search.includes('auto')) go();
+    if (location.search.includes('chase')) { go(); startChase(); }
   } catch (e) { $('err').textContent = 'Failed to start: ' + (e.stack || e); console.error(e); }
 }
 boot();

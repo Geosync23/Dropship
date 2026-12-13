@@ -25,6 +25,7 @@ export function fireBullet({ origin, dir, team, dmg, chunkDmg, muzzle }) {
     if (info.type === 'char') { hitChar = true; info.ch.owner.takeHit(dmg, hit.point, dir, info.upper && hit.point.y > info.ch.pos.y + 1.54); }
     else if (info.type === 'chunk') { G.chunks.damage(info.chunk, chunkDmg, hit.point, dir, hit.normal); audio.impact(info.chunk.mat === 'glass' ? 'metal' : info.chunk.mat, vol); }
     else if (info.type === 'prop') { G.props.damage(info.prop, dmg, hit.point, dir, hit.normal); audio.impact(info.prop.mat, vol); }
+    else if (info.type === 'veh') { info.veh.onHit(info.part, dmg, hit.point, dir, hit.normal, team); audio.impact('metal', vol); }
     else if (info.type === 'ragdoll') {
       info.part.body.applyImpulseAtPoint({ x: dir.x * 20, y: dir.y * 20 + 3, z: dir.z * 20 }, hit.point, true);
       G.fx.blood(hit.point, dir); audio.impact('flesh', 0.6);
@@ -60,7 +61,7 @@ export function smartAim(from, targetCh, out) {
 }
 
 export function explode(pos, radius, dmg, power, chunkMul = 0.6) {
-  G.fx.explosion(pos, radius); audio.explosion(); G.hitstop(0.06, 0.1); vibrate(60);
+  G.fx.explosion(pos, radius); audio.explosion(); G.hitstop(0.06, 0.1); vibrate(60); G.onExplode?.(pos, radius, dmg);
   const src = _a.copy(pos); src.y = Math.max(0.4, src.y); const srcC = src.clone();
   G.world.bodies.forEach((b) => {
     if (!b.isDynamic()) return; const t = b.translation();

@@ -28,8 +28,8 @@ const smooth = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 // ====================== DROPSHIP ======================
 const ROPE_N = 12;
 export class Dropship {
-  constructor(quick) {
-    const g = this.g = new THREE.Group(); G.scene.add(g);
+  constructor(quick, hover, start) {
+    const g = this.g = new THREE.Group(); G.scene.add(g); this.side = 1;
     const hull = M(0x56606d, 0.5, 0.55), dark = M(0x23272d, 0.6, 0.5), stripe = M(0xd9641a, 0.6, 0.3), glass = M(0x070d12, 0.12, 0.9);
     const glow = M(0x0a1a22, 0.4, 0.2, { emissive: 0x4fc8ff, emissiveIntensity: 3 }), red = M(0x220000, 0.5, 0, { emissive: 0xff2010, emissiveIntensity: 1.2 });
     bx(g, hull, 5.4, 1.9, 2.6); bx(g, dark, 4.2, 0.4, 1.6, -0.2, 1.1, 0); bx(g, stripe, 5.42, 0.12, 2.62, 0, -0.5, 0); bx(g, dark, 5.0, 0.2, 2.0, 0, -1.02, 0);
@@ -79,12 +79,14 @@ export class Dropship {
     this.ropes = this.anchors.map(() => ({ p: Array.from({ length: ROPE_N }, () => new THREE.Vector3()), q: Array.from({ length: ROPE_N }, () => new THREE.Vector3()), init: false }));
     this.ropeMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 5), M(0x14130f, 0.9, 0), 6 * (ROPE_N - 1));
     this.ropeMesh.frustumCulled = false; this.ropeMesh.castShadow = true; G.scene.add(this.ropeMesh);
-    this.hover = new THREE.Vector3(-22, 9.6, 0); this.start = new THREE.Vector3(-88, 30, -16);
+    this.hover = hover || new THREE.Vector3(-22, 9.6, 0); this.start = start || new THREE.Vector3(-88, 30, -16);
     this.state = 'approach'; this.t = 0; this.dur = quick ? 3.2 : 8; this.door = 0; this.doorT = 0; this.rope = 0; this.ropeT = 0; this.gone = false;
     this.vel = new THREE.Vector3(); this.yawV = 0; this.prog = 0;
     g.position.copy(this.start); this.update(0);
   }
-  doorPoint(out) { return this.g.localToWorld(out.set(0, -0.93, 1.55)); }
+  doorPoint(out) { return this.g.localToWorld(out.set(0, -0.93, 1.55 * this.side)); }
+  ropeIndex() { return this.side > 0 ? 1 : 4; }
+  dispose() { this.gone = true; G.scene.remove(this.g, this.pool, this.ropeMesh); audio.loop('rotor', 0); }
   anchor(i, out) { return this.g.localToWorld(out.copy(this.anchors[i])); }
   leave() { if (this.state === 'hover') { this.state = 'leave'; this.t = 0; } }
   update(dt) {
@@ -107,7 +109,7 @@ export class Dropship {
         g.rotation.y += this.yawV * dt; const sp = Math.min(26, k * k * 2.2);
         g.position.x += Math.cos(g.rotation.y) * sp * dt; g.position.z -= Math.sin(g.rotation.y) * sp * dt; g.position.y += this.vel.y * dt;
         g.rotation.z = damp(g.rotation.z, -0.2, 1.5, dt); g.rotation.x = damp(g.rotation.x, -0.25, 1, dt);
-        if (this.t > 12) { this.gone = true; G.scene.remove(g, this.pool, this.ropeMesh); audio.loop('rotor', 0); return; }
+        if (this.t > 12) { this.dispose(); return; }
       }
     }
     this.door = damp(this.door, this.doorT, 5, dt); this.rope += clamp(this.ropeT - this.rope, -dt * 0.9, dt * 0.75);

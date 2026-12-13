@@ -30,7 +30,7 @@ const TEX = {
     for (let i = 0; i < S; i += 5) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, S); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(S, i); x.stroke(); } speck(x, S, 1500, 80, 255, 0.2); }, 128),
   glass: () => tex((x, S) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, S, S); }, 8),
 };
-const MATS = { concrete: { cap: 1500, tile: 0.5, rough: 0.92 }, brick: { cap: 2000, tile: 1, rough: 0.9 }, wood: { cap: 2600, tile: 1, rough: 0.85 }, metal: { cap: 3800, tile: 0.5, rough: 0.5, metal: 0.25 }, sand: { cap: 500, tile: 2, rough: 1 }, glass: { cap: 300, tile: 1, rough: 0.15, metal: 0.3 } };
+const MATS = { concrete: { cap: 2200, tile: 0.5, rough: 0.92 }, brick: { cap: 4600, tile: 1, rough: 0.9 }, wood: { cap: 3000, tile: 1, rough: 0.85 }, metal: { cap: 4200, tile: 0.5, rough: 0.5, metal: 0.25 }, sand: { cap: 500, tile: 2, rough: 1 }, glass: { cap: 300, tile: 1, rough: 0.15, metal: 0.3 } };
 const TCACHE = {};
 const MAX_DYN = 300;
 
@@ -74,6 +74,8 @@ export class Chunks {
     if (ch.body) G.world.removeRigidBody(ch.body); else G.world.removeCollider(ch.col, false);
     ch.set.mesh.setMatrixAt(ch.i, _zero); ch.set.free.push(ch.i); ch.set.dirty = true;
   }
+  // hide/show a piece without touching its physics (used to cut away walls between the camera and the action)
+  setVisible(ch, vis) { ch.hidden = !vis; if (ch.gone || !ch.fixed) return; if (vis) { _m.compose(ch.pos, _q.set(0, 0, 0, 1), ch.size); ch.set.mesh.setMatrixAt(ch.i, _m); } else ch.set.mesh.setMatrixAt(ch.i, _zero); ch.set.dirty = true; }
   left(ch) { const cv = ch.cover; if (!cv) return; cv.alive--; this.dirtyCovers.add(cv); if (!cv.dead && !cv.wall && !cv.permanent && cv.alive / cv.total < 0.45) { cv.dead = true; G.onCoverDead?.(cv); } }
   // fixed piece comes loose and becomes a rigid body
   breakOff(ch, vel) {
@@ -100,7 +102,7 @@ export class Chunks {
     if (Math.random() < 0.45) this.add({ pos: _p, size: _s.set(rand(0.1, 0.2), rand(0.08, 0.16), rand(0.1, 0.2)), color: ch.chip, hp: 10, mat: ch.mat, vel: { x: (ax === 'x' ? -sg : rand(-0.5, 0.5)) * rand(1, 2.5), y: rand(0.5, 2), z: (ax === 'z' ? -sg : rand(-0.5, 0.5)) * rand(1, 2.5) } });
     ch.pos[ax] += sg * t / 2; ch.size[ax] -= t; ch.layers--; ch.hp = ch.maxHp; ch.color.set(0xb9aa9c).multiplyScalar(0.75 + 0.08 * ch.layers);
     set.rest.setXYZ(ch.i, ch.pos.x, ch.pos.y, ch.pos.z); set.size.setXYZ(ch.i, ch.size.x, ch.size.y, ch.size.z); set.rest.needsUpdate = set.size.needsUpdate = true;
-    _m.compose(ch.pos, _q.set(0, 0, 0, 1), ch.size); set.mesh.setMatrixAt(ch.i, _m); set.mesh.setColorAt(ch.i, ch.color); set.dirty = true;
+    _m.compose(ch.pos, _q.set(0, 0, 0, 1), ch.size); set.mesh.setMatrixAt(ch.i, ch.hidden ? _zero : _m); set.mesh.setColorAt(ch.i, ch.color); set.dirty = true;
     G.colliderInfo.delete(ch.col.handle); G.world.removeCollider(ch.col, false); this.collider(ch, ch.cover.body, true);
   }
   // a piece that ran out of health: knock it out as rubble, or grind it to bits
@@ -244,6 +246,17 @@ const B = {
     });
     return out;
   },
+  desk() {
+    const out = [], u = 0.2, wood = 0x7a5c3e;
+    shell(8, 4, 4, (i, k) => k === 3 || i === 0 || i === 7 || k === 0, (i, k, j) => out.push({ x: (i - 3.5) * u, y: (k + 0.5) * u, z: (j - 1.5) * u, sx: u, sy: u, sz: u, color: k === 3 ? 0x8d6c48 : wood, chip: wood, hp: 14, mat: 'wood' }));
+    for (const mx of [-0.4, 0.3]) for (let k = 0; k < 2; k++) out.push({ x: mx, y: 0.9 + k * 0.2, z: -0.2, sx: 0.4, sy: 0.2, sz: 0.08, color: 0x14171a, chip: 0x30343a, hp: 8, mat: 'glass' });
+    return out;
+  },
+  server() {
+    const out = [], u = 0.2;
+    shell(3, 10, 4, () => true, (i, k, j) => out.push({ x: (i - 1) * u, y: (k + 0.5) * u, z: (j - 1.5) * u, sx: u, sy: u, sz: u, color: i === 0 && k > 0 && k < 9 ? (Math.random() < 0.18 ? (Math.random() < 0.5 ? 0x2fbf5a : 0x3a8fd9) : 0x2b3138) : 0x1c2025, chip: 0x2b3138, hp: 34, mat: 'metal' }));
+    return out;
+  },
   conveyor() {
     const out = [], u = 0.2, green = 0x3f6b4f;
     shell(16, 5, 4, (i, k, j) => k >= 3 || j === 0 || j === 3, (i, k, j) => out.push({ x: (i + 0.5) * u - 1.6, y: (k + 0.5) * u, z: (j - 1.5) * u, sx: u, sy: u, sz: u, color: k === 4 ? (i % 2 ? 0x1c1c1e : 0x26262a) : k === 0 ? 0x23252a : green, chip: green, hp: 40, mat: 'metal' }));
@@ -282,14 +295,14 @@ const B = {
 let wheelGeo, wheelMat, hubMat, coreMat, barMat;
 
 export function buildCover(type, x, z, opt = {}) {
-  const boxes = B[type](opt), cover = { type, x, z, chunks: [], slots: [], dead: false, tall: type === 'pillar', total: 0, alive: 0, decor: [] };
+  const boxes = B[type](opt), cover = { type, x, z, chunks: [], slots: [], dead: false, tall: type === 'pillar' || type === 'server', total: 0, alive: 0, decor: [], meshes: [], bodies: [], room: opt.room };
   if (boxes.permanent) cover.permanent = true;
   if (boxes.core) { // exposed as the concrete comes away: dark aggregate and rebar
     coreMat ||= new THREE.MeshStandardMaterial({ color: 0x5a5853, roughness: 1 }); barMat ||= new THREE.MeshStandardMaterial({ color: 0x6a3d22, roughness: 0.8, metalness: 0.2 });
     const c = boxes.core, m = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.w), coreMat); m.position.set(x, c.h / 2, z); m.castShadow = m.receiveShadow = true; G.scene.add(m);
     for (const bx of [-1, 1]) for (const bz of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, c.h, 6), barMat); r.position.set(bx * (c.w / 2 + 0.01), 0, bz * (c.w / 2 + 0.01)); m.add(r); }
     for (let ry = 0.35; ry < c.h; ry += 0.5) { const tie = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.07, 0.025, c.w + 0.07), barMat); tie.position.y = ry - c.h / 2; m.add(tie); }
-    addStaticBox(x, c.h / 2, z, c.w / 2, c.h / 2, c.w / 2);
+    cover.bodies.push(addStaticBox(x, c.h / 2, z, c.w / 2, c.h / 2, c.w / 2)); cover.meshes.push(m);
   }
   cover.body = G.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   const swap = opt.axis === 'z';
@@ -318,7 +331,7 @@ export function buildCover(type, x, z, opt = {}) {
     wheelGeo ||= new THREE.CylinderGeometry(0.34, 0.34, 0.22, 18).rotateX(Math.PI / 2); wheelMat ||= new THREE.MeshStandardMaterial({ color: 0x111112, roughness: 0.95 }); hubMat ||= new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.4, metalness: 0.3 });
     const m = new THREE.Mesh(wheelGeo, wheelMat); const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.24, 12).rotateX(Math.PI / 2), hubMat); m.add(hub);
     const lx = swap ? d.z : d.x, lz = swap ? d.x : d.z; m.position.set(x + lx, d.y, z + lz); if (d.s) m.scale.setScalar(d.s); if (swap) m.rotation.y = Math.PI / 2; m.castShadow = true; G.scene.add(m);
-    cover.decor.push({ mesh: m, pop: () => { G.scene.remove(m); const p = G.props.add('tire', m.position.x, m.position.y, m.position.z, { upright: true, rot: swap ? Math.PI / 2 : 0 }); p.body.setLinvel({ x: rand(-2, 2), y: rand(1, 3), z: rand(-2, 2) }, true); } });
+    cover.meshes.push(m); cover.decor.push({ mesh: m, pop: () => { G.scene.remove(m); const p = G.props.add('tire', m.position.x, m.position.y, m.position.z, { upright: true, rot: swap ? Math.PI / 2 : 0 }); p.body.setLinvel({ x: rand(-2, 2), y: rand(1, 3), z: rand(-2, 2) }, true); } });
   }
   cover.total = cover.alive = cs.length;
   cover.fp = { minX, maxX, minZ, maxZ };
@@ -328,8 +341,8 @@ export function buildCover(type, x, z, opt = {}) {
 }
 
 // structural wall: one piece per 0.4 m cell, four 0.2 m layers deep. Fire leaves dents before it ever opens a hole.
-export function buildWall({ axis, from, to, at, out, height = 3.2, gap }) {
-  const cover = { type: 'wall', wall: true, chunks: [], slots: [], dead: false, tall: true, total: 0, alive: 0, decor: [] };
+export function buildWall({ axis, from, to, at, out, height = 3.2, gap, room }) {
+  const cover = { type: 'wall', wall: true, chunks: [], slots: [], dead: false, tall: true, total: 0, alive: 0, decor: [], meshes: [], bodies: [], room, cutAxis: axis === 'x' ? 'z' : 'x', at, cut: false };
   cover.body = G.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   const c = 0.4, T = 0.8, n = Math.round((to - from) / c), rows = Math.round(height / c), thick = axis === 'x' ? 'z' : 'x';
   for (let i = 0; i < n; i++) {
@@ -346,6 +359,12 @@ export function buildWall({ axis, from, to, at, out, height = 3.2, gap }) {
   cover.total = cover.alive = cover.chunks.length;
   cover.fp = axis === 'x' ? { minX: from, maxX: to, minZ: Math.min(at, at + out * T), maxZ: Math.max(at, at + out * T) } : { minX: Math.min(at, at + out * T), maxX: Math.max(at, at + out * T), minZ: from, maxZ: to };
   G.covers.push(cover); return cover;
+}
+// remove everything a cover owns (used when a cleared room is left behind)
+export function disposeCover(cv) {
+  for (const ch of cv.chunks) if (!ch.gone) G.chunks.remove(ch);
+  G.world.removeRigidBody(cv.body); for (const b of cv.bodies) G.world.removeRigidBody(b); for (const m of cv.meshes) G.scene.remove(m);
+  for (const s of cv.slots) s.dead = true; cv.dead = true;
 }
 
 // slots: positions hugging each face of a cover footprint
