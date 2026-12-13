@@ -10,7 +10,7 @@ export const ui = {
     this.el = { hp: $('hpbar').firstElementChild, obj: $('obj'), foes: $('foes'), banner: $('banner'), action: $('action'), br: $('br'), ammo: $('ammo'), nade: $('nade'), reload: $('reload'), reticle: $('reticle'), cover: $('coverbtn'), hold: $('holdring'), vig: $('vig'), calls: $('callouts'), hint: $('hint') };
     this.el.action.addEventListener('click', () => { const cb = this.actionCb; if (!cb) return; this.clearAction(); audio.click(); cb(); });
     this.el.reload.addEventListener('click', () => G.player?.reload());
-    this.el.cover.addEventListener('click', () => { const P = G.player; if (P && P.slot) P.toggleCover(); });
+    this.el.cover.addEventListener('click', () => G.player?.toggleCover());
     this.el.toast = $('toast'); this.el.mv = $('moveprompt');
     this.el.mv.addEventListener('click', () => { const cb = this.mvCb; this.movePrompt(); if (cb) { audio.click(); cb(); } });
     this.el.nade.addEventListener('click', () => { if (G.player && G.player.grenades > 0 && G.player.control) { G.nadeMode = !G.nadeMode; audio.click(); } });
@@ -45,7 +45,7 @@ export const ui = {
     if (P.sinceHit > 1 && !P.dead) e.vig.style.opacity = P.hp < 40 ? 0.4 : 0;
     const am = P.reloadT > 0 ? '--' : P.ammo; if (am !== this._am) { this._am = am; e.ammo.firstElementChild.textContent = am; e.ammo.classList.toggle('low', P.ammo <= 10); }
     if (P.grenades !== this._gr) { this._gr = P.grenades; e.nade.lastElementChild.textContent = P.grenades; }
-    const cv = !!P.slot && !P.dead; if (cv !== this._cv) { this._cv = cv; e.cover.style.display = cv ? 'block' : 'none'; }
+    const cv = P.slot ? 'Leave cover' : 'Take cover'; if (cv !== this._cv) { this._cv = cv; e.cover.textContent = cv; e.cover.classList.toggle('lock', !!P.slot); }
     if (this.mvT > 0) { this.mvT -= rdt; if (this.mvT <= 0 || P.dead) this.movePrompt(); }
     if (this.toastT > 0) { this.toastT -= rdt; if (this.toastT <= 0) e.toast.style.opacity = 0; }
     e.nade.classList.toggle('armed', !!G.nadeMode); e.reload.classList.toggle('armed', P.reloadT > 0);

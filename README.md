@@ -11,16 +11,16 @@ npm run build    # -> dist/index.html
 
 ## Controls
 - **Tap the ground** – move (drag to steer). You cannot fire in the open.
-- **Double-tap cover** – walk there and lock in. Once locked, only the **Leave cover** button releases you.
+- **Take cover / Leave cover button** – the only way in or out. Take cover locks you into the nearest cover (walk up to what you want first).
 - **In cover, touch and hold** – full-auto fire; the aim follows your finger, snapping to a hostile near it, otherwise raking the spot
   under it. A quick tap squeezes off a short burst.
-- **In cover, tap another piece of cover** – a **Move to cover** prompt appears; confirm and the trooper runs cover to cover and locks in again
+- **In cover, double-tap another piece of cover** – a **Move to cover** prompt appears; confirm and the trooper runs cover to cover and locks in again
 - **Frag** then tap the ground – throw a grenade · **Reload** – reload early
 - Intro: Open bay doors → Deploy ropes → Descend
 
 ## What's in the module
 - Dropship insertion into a loading yard, then an assault on a warehouse: four hostiles working the floor, four more through the east shutter
-- Cover is what a warehouse has: structural pillars, pallet racking (crouch behind floor stock, fire through the gap under the first
+- Cover is what a warehouse has: thick structural pillars that shed concrete in layers down to an indestructible rebar core, pallet racking (crouch behind floor stock, fire through the gap under the first
   shelf), palletised sacks and cartons, forklifts, generator sets, conveyors. About 6,800 small hidden pieces under seamless textures;
   anything no longer connected to the ground through intact neighbours falls
 - The building's masonry walls are four layers deep: fire leaves dents that deepen before a hole ever opens

@@ -21,7 +21,7 @@ function randomOutfit() {
     head: pick(['hair', 'hair', 'beanie', 'cap', 'balaclava', 'bandana', 'bald', 'hood']), sleeves: Math.random() < 0.7, vest: Math.random() < 0.55, gloves: Math.random() < 0.4,
     cloth: pick([0x1c1c1e, 0x5c1f1a, 0x2f3a2c, 0x3a3f4a]), build: rand(0.92, 1.1) };
 }
-const TROOPER = { trooper: true, skin: 0xd9a577, top: 0x30363f, pants: 0x30363f, shoes: 0x1c1e22, sleeves: true, gloves: true, build: 1.04 };
+const TROOPER = { trooper: true, skin: 0xd9a577, top: 0x596151, pants: 0x596151, shoes: 0x1b1c1e, sleeves: true, gloves: true, build: 1.04 };
 const GUNM = { player: [0x15161a, 0xe0701c], enemy: [0x1b1a18, 0x6a5a40] };
 
 // name, parent, pivot (in parent pivot frame), mesh offset from pivot, half extents, mass, joint, limits, angular damping
@@ -68,15 +68,19 @@ export class Character {
   }
   dress(o) {
     const s = this.parts, w = o.build, top = M(o.top, 0.85), pants = M(o.pants, 0.9), skin = M(o.skin, 0.65), shoe = M(o.shoes, 0.7), glove = o.gloves ? M(0x1a1a1c, 0.8) : skin;
-    const T = o.trooper, armor = M(0x8794a6, 0.5, 0.25), armor2 = M(0x5f6b7c, 0.5, 0.25), accent = M(0xe0701c, 0.6), trim = M(0xd9dde2, 0.6), glow = M(0x0a2a33, 0.3, 0.2, 0x35d6ff), dark = M(0x16181c, 0.7);
+    const T = o.trooper, armor = M(0x4d5560, 0.75, 0.1), armor2 = M(0x3a4048, 0.8, 0.1), kit = M(0x24272b, 0.9), accent = M(0xe0701c, 0.6), trim = M(0xd9dde2, 0.6), lens = M(0x1b2a33, 0.12, 0.25, 0x12455a), dark = M(0x16181c, 0.7);
     // hips + torso: tapered, elliptical in section
     add(s.pelvis.mesh, cyl(0.15 * w, 0.158 * w, 0.2), pants, 0, 0, 0, 1, 1, 0.72); add(s.pelvis.mesh, cyl(0.16 * w, 0.16 * w, 0.045), M(0x1a1612, 0.6), 0, 0.085, 0, 1, 1, 0.74);
     add(s.torso.mesh, cyl(0.185 * w, 0.148 * w, 0.46), top, 0, -0.02, 0, 1, 1, 0.66); add(s.torso.mesh, SPH, top, 0, 0.2, 0, 0.2 * w, 0.075, 0.125);
     add(s.torso.mesh, cyl(0.05, 0.058, 0.1), T ? dark : skin, 0, 0.27, 0);
-    if (T) { // sculpted chest shell, abdominal plates, slim rounded pack, collar ring
-      add(s.torso.mesh, SPH, armor, 0, 0.09, 0.012, 0.205 * w, 0.17, 0.15); add(s.torso.mesh, cyl(0.168 * w, 0.152 * w, 0.1), armor, 0, -0.1, 0.006, 1, 1, 0.72); add(s.torso.mesh, cyl(0.158 * w, 0.15 * w, 0.08), armor2, 0, -0.19, 0.004, 1, 1, 0.72);
-      add(s.torso.mesh, cap(0.085, 0.36), armor2, 0, 0.06, -0.155, 1.25, 1, 0.8); add(s.torso.mesh, cyl(0.075, 0.085, 0.05), armor2, 0, 0.245, 0);
-      add(s.torso.mesh, cap(0.014, 0.22), accent, -0.105, 0.1, 0.148, 1, 1, 1).rotation.z = 0.12; add(s.torso.mesh, SPH, glow, 0.085, 0.13, 0.142, 0.022, 0.022, 0.012); add(s.torso.mesh, SPH, glow, 0, 0.1, -0.228, 0.03, 0.03, 0.015);
+    if (T) { // plate carrier with magazine pouches, back plate, radio pack and whip antenna
+      add(s.torso.mesh, cyl(0.196 * w, 0.17 * w, 0.31), armor, 0, 0.04, 0.004, 1, 1, 0.76);
+      add(s.torso.mesh, SPH, armor2, 0, 0.08, 0.1, 0.13, 0.13, 0.06); add(s.torso.mesh, SPH, armor2, 0, 0.07, -0.105, 0.14, 0.15, 0.06);
+      for (const px of [-0.085, 0, 0.085]) add(s.torso.mesh, cap(0.032, 0.13), kit, px, -0.07, 0.14, 1, 1, 0.75);
+      for (const sx of [-1, 1]) add(s.torso.mesh, cap(0.022, 0.2), kit, sx * 0.12, 0.2, 0.02, 1, 1, 1.6).rotation.x = 0.2;
+      add(s.torso.mesh, cap(0.07, 0.26), kit, 0.03, 0.06, -0.2, 1.2, 1, 0.8); add(s.torso.mesh, cyl(0.006, 0.006, 0.42), dark, 0.1, 0.36, -0.2);
+      add(s.torso.mesh, SPH, accent, -0.125, 0.16, 0.12, 0.03, 0.022, 0.012); add(s.torso.mesh, SPH, trim, 0.11, 0.15, 0.125, 0.034, 0.018, 0.01);
+      for (const px of [-0.15, 0.15]) add(s.pelvis.mesh, cap(0.035, 0.11), kit, px, 0.0, 0.07, 1, 1, 0.8);
     } else {
       if (o.vest) { const v = M(o.cloth, 0.9); add(s.torso.mesh, cyl(0.196 * w, 0.166 * w, 0.3), v, 0, 0.03, 0, 1, 1, 0.72); for (const px of [-0.09, 0, 0.09]) box(s.torso.mesh, v, 0.07, 0.1, 0.05, px, -0.07, 0.135); }
       if (o.head === 'hood') add(s.torso.mesh, SPH, top, 0, 0.24, -0.07, 0.12, 0.08, 0.09);
@@ -84,9 +88,12 @@ export class Character {
     // head: an actual face
     const h = s.head.mesh, masked = o.head === 'balaclava';
     add(h, SPH, T ? dark : masked ? M(o.cloth, 0.95) : skin, 0, 0, 0, 0.102, 0.125, 0.112);
-    if (T) { // smooth helmet, wraparound visor band, rebreather, crest stripe
-      add(h, SPH, armor, 0, 0.03, -0.004, 0.13, 0.132, 0.14); add(h, VISOR, glow, 0, 0.03, -0.004, 0.134, 0.136, 0.145); add(h, SPH, armor2, 0, -0.068, 0.058, 0.07, 0.05, 0.07);
-      add(h, cap(0.014, 0.2), trim, 0, 0.158, -0.01, 1, 1, 1).rotation.x = Math.PI / 2; for (const ex of [-0.128, 0.128]) add(h, SPH, accent, ex, 0.0, -0.01, 0.018, 0.036, 0.036); }
+    if (T) { // ballistic helmet with ear cups and rail, tinted goggles, half-mask respirator
+      add(h, SPH, armor, 0, 0.045, -0.008, 0.128, 0.112, 0.14); add(h, cyl(0.128, 0.132, 0.03), armor, 0, 0.012, -0.02, 1, 1, 1.05);
+      for (const ex of [-0.118, 0.118]) { add(h, SPH, armor2, ex, -0.012, -0.012, 0.03, 0.05, 0.045); add(h, cap(0.012, 0.09), kit, ex * 1.06, 0.05, 0.0, 1, 1, 1).rotation.x = Math.PI / 2; }
+      add(h, VISOR, lens, 0, 0.012, 0.002, 0.112, 0.125, 0.122); add(h, cyl(0.108, 0.108, 0.012), kit, 0, 0.046, 0.004, 1, 1, 1.06);
+      add(h, SPH, kit, 0, -0.062, 0.058, 0.07, 0.052, 0.07); for (const ex of [-0.05, 0.05]) add(h, cyl(0.022, 0.022, 0.03), armor2, ex, -0.075, 0.095).rotation.x = Math.PI / 2;
+      add(h, SPH, kit, 0, 0.1, 0.12, 0.03, 0.022, 0.02); add(h, cap(0.011, 0.16), accent, 0, 0.158, -0.03, 1, 1, 1).rotation.x = Math.PI / 2; }
     else {
       if (masked) box(h, skin, 0.15, 0.036, 0.03, 0, 0.022, 0.092);
       for (const ex of [-0.038, 0.038]) { box(h, M(0xf2f0ea, 0.4), 0.026, 0.014, 0.01, ex, 0.022, 0.106); box(h, M(0x18120e, 0.4), 0.012, 0.014, 0.012, ex, 0.022, 0.108); if (!masked) box(h, M(o.hair, 0.9), 0.036, 0.008, 0.012, ex, 0.042, 0.104); }
@@ -103,7 +110,7 @@ export class Character {
       add(ua, cap(0.054, 0.32), top); add(ua, SPH, top, sg * 0.005, 0.13, 0, 0.068, 0.06, 0.068);
       add(la, cap(0.044, 0.3), o.sleeves ? top : skin); add(la, SPH, glove, 0, -0.17, 0, 0.042, 0.052, 0.046);
       add(ul, cap(0.08 * w, 0.46), pants); add(ll, cap(0.062, 0.46), pants); add(ll, SPH, shoe, 0, -0.215, 0.045, 0.062, 0.05, 0.13);
-      if (T) { add(ua, SPH, sd === 'L' ? accent : armor, sg * 0.014, 0.11, 0, 0.09, 0.075, 0.092); add(la, cap(0.055, 0.2), armor, 0, 0.01, 0); add(ul, cap(0.07, 0.26), armor, 0, 0.03, 0.03, 1.05, 1, 0.85); add(ll, cap(0.058, 0.3), armor, 0, 0.02, 0.022, 1.05, 1, 0.9); add(ll, SPH, armor2, 0, 0.205, 0.035, 0.068, 0.062, 0.062); }
+      if (T) { add(ua, SPH, armor, sg * 0.016, 0.105, 0, 0.082, 0.07, 0.086); if (sd === 'L') add(ua, cyl(0.057, 0.057, 0.03), accent, 0, 0.02, 0); add(la, SPH, kit, 0, 0.13, -0.02, 0.055, 0.06, 0.055); add(ll, SPH, kit, 0, 0.2, 0.04, 0.07, 0.07, 0.06); add(ll, cap(0.068, 0.2), shoe, 0, -0.11, 0.004); if (sd === 'R') add(ul, cap(0.035, 0.16), kit, sg * 0.085, 0.05, 0.0, 0.8, 1, 1.3); }
       else if (sd === 'L') add(ua, cyl(0.058, 0.058, 0.055), M(0xc81e14, 0.8), 0, 0.0, 0); // red armband marks a hostile
     }
     // rifle rides the right forearm, barrel along local -Y

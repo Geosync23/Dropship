@@ -64,7 +64,7 @@ function updateIntro(dt) {
     if (d >= 1) {
       S.step = 7; ch.pos.y = 0; ch.pose = 'normal'; P.control = true; ch.crouchT = 0.8; ship.leave();
       G.fx.dust(ch.pos, 14, 0.5, 3.5, 1.6, 0.58, 0.4); audio.thud(1.4); G.fx.shake(0.3); vibrate(30);
-      S.phase = 'combat'; S.wave = 1; S.waveLive = true; ui.combatHud(true); ui.objective('Clear the warehouse'); ui.banner('BOOTS DOWN', 'Hostiles inside the warehouse · double-tap cover to lock in', 3.5);
+      S.phase = 'combat'; S.wave = 1; S.waveLive = true; ui.combatHud(true); ui.objective('Clear the warehouse'); ui.banner('BOOTS DOWN', 'Hostiles inside the warehouse · get close to cover and press Take Cover', 3.5);
     }
   }
 }
@@ -156,7 +156,7 @@ function down(e) {
   if (G.nadeMode) { G.nadeMode = false; setRay(x, y); const gp = groundPoint(_d); if (gp) P.grenade(gp); return null; }
   ui.movePrompt();
   if (P.inCover) {
-    // tapping a different piece of cover (with no hostile under the finger) offers a cover-to-cover move; holding still fires at it
+    // double-tapping a different piece of cover (no hostile under the finger) offers a cover-to-cover move; holding fires at it
     const cu = findTarget(x, y, Math.max(44, Math.min(innerWidth, innerHeight) * 0.085) * 1.7) ? null : coverUnder(x, y);
     if (cu && cu.cover !== P.slot.cover) {
       const p = { mode: 'ask', x, y, cu, t: 0 };
@@ -165,13 +165,11 @@ function down(e) {
     }
     aimAt(x, y, false); return { mode: 'fire', t: 0 };
   }
-  const cu = coverUnder(x, y);
-  if (cu && lastTap.cover === cu.cover && now - lastTap.t < 550) { lastTap.cover = null; P.orderCover(cu.cover, cu.point); return { mode: 'cover' }; }
-  lastTap = { cover: cu ? cu.cover : null, t: now };
-  if (!cu && findTarget(x, y, 44)) ui.toast('Take cover to open fire — double-tap cover');
+  // in the open: taps only move. Getting into cover is the Take Cover button.
+  if (findTarget(x, y, 44)) ui.toast('Take cover to open fire');
   setRay(x, y); const gp = groundPoint(_d); if (!gp) return null;
   gp.x = clamp(gp.x, ARENA.minX + 0.4, ARENA.maxX - 0.4); gp.z = clamp(gp.z, ARENA.minZ + 0.4, ARENA.maxZ - 0.4);
-  P.orderMove(gp); if (cu) ui.toast('Double-tap to take cover', 1.2);
+  P.orderMove(gp);
   return { mode: 'move', t: 0 };
 }
 function bindInput() {
@@ -187,7 +185,11 @@ function bindInput() {
   const up = (e) => {
     const p = pointers.get(e.pointerId); pointers.delete(e.pointerId); if (!p) return;
     if (p.mode === 'fire') G.player?.releaseFire();
-    if (p.mode === 'ask') { clearTimeout(p.timer); if (e.type === 'pointerup') ui.movePrompt(p.x, p.y, () => G.player.orderCover(p.cu.cover, p.cu.point)); }
+    if (p.mode === 'ask') {
+      clearTimeout(p.timer); if (e.type !== 'pointerup') return; const now = performance.now();
+      if (lastTap.cover === p.cu.cover && now - lastTap.t < 550) { lastTap.cover = null; ui.movePrompt(p.x, p.y, () => G.player.orderCover(p.cu.cover, p.cu.point)); }
+      else lastTap = { cover: p.cu.cover, t: now };
+    }
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());

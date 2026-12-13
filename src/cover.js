@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G, GROUP, groups, rand, ARENA } from './g.js';
-import { RAPIER } from './physics.js';
+import { RAPIER, addStaticBox } from './physics.js';
 import { audio } from './audio.js';
 
 const DENS = { concrete: 2.2, brick: 1.8, wood: 0.6, metal: 1.4, sand: 1.5, glass: 0.8 };
@@ -74,7 +74,7 @@ export class Chunks {
     if (ch.body) G.world.removeRigidBody(ch.body); else G.world.removeCollider(ch.col, false);
     ch.set.mesh.setMatrixAt(ch.i, _zero); ch.set.free.push(ch.i); ch.set.dirty = true;
   }
-  left(ch) { const cv = ch.cover; if (!cv) return; cv.alive--; this.dirtyCovers.add(cv); if (!cv.dead && !cv.wall && cv.alive / cv.total < 0.45) { cv.dead = true; G.onCoverDead?.(cv); } }
+  left(ch) { const cv = ch.cover; if (!cv) return; cv.alive--; this.dirtyCovers.add(cv); if (!cv.dead && !cv.wall && !cv.permanent && cv.alive / cv.total < 0.45) { cv.dead = true; G.onCoverDead?.(cv); } }
   // fixed piece comes loose and becomes a rigid body
   breakOff(ch, vel) {
     if (ch.gone || !ch.fixed) return;
@@ -94,7 +94,7 @@ export class Chunks {
   }
   // structural walls are several layers deep: losing a layer leaves a dent, not a hole
   recede(ch, dir) {
-    const ax = ch.axis, t = ch.layerT, sg = dir[ax] >= 0 ? 1 : -1, set = ch.set;
+    const ax = ch.axis, t = ch.layerT, sg = ch.inward || (dir[ax] >= 0 ? 1 : -1), set = ch.set;
     _p.copy(ch.pos); _p[ax] -= sg * (ch.size[ax] / 2 - t / 2);
     G.fx.chips(_p, _n.set(0, 0, 0).setComponent(ax === 'x' ? 0 : 2, -sg), 5, ch.chip, 4, 0.07);
     if (Math.random() < 0.45) this.add({ pos: _p, size: _s.set(rand(0.1, 0.2), rand(0.08, 0.16), rand(0.1, 0.2)), color: ch.chip, hp: 10, mat: ch.mat, vel: { x: (ax === 'x' ? -sg : rand(-0.5, 0.5)) * rand(1, 2.5), y: rand(0.5, 2), z: (ax === 'z' ? -sg : rand(-0.5, 0.5)) * rand(1, 2.5) } });
@@ -189,9 +189,15 @@ const B = {
     shell(10, 6, 5, () => true, (i, k, j) => out.push({ x: (i - 4.5) * u, y: (k + 0.5) * u, z: (j - 2) * u, sx: u, sy: u, sz: u, color: k === 5 ? 0x2f4036 : k === 0 ? 0x33453a : 0x4a6b55, chip: 0x3f5a48, hp: 55, mat: 'metal' }));
     return out;
   },
+  // thick column: concrete sheds in layers off every face, but the reinforced core never goes
   pillar() {
-    const out = [], u = 0.2;
-    shell(3, 20, 3, () => true, (i, k, j) => out.push({ x: (i - 1) * u, y: (k + 0.5) * 0.25, z: (j - 1) * u, sx: u, sy: 0.25, sz: u, color: k < 4 ? 0xc9a227 : k === 4 ? 0x2a2a2a : 0xa09e97, chip: 0x8a8882, hp: 24, mat: 'concrete' }));
+    const out = [], rows = 20, rh = 0.25, t = 0.3, core = 0.4, W = core + 2 * t;
+    for (let k = 0; k < rows; k++) {
+      const color = k < 4 ? 0xc9a227 : k === 4 ? 0x2a2a2a : 0xa09e97, y = (k + 0.5) * rh, base = { color, chip: 0x8a8882, hp: 22, mat: 'concrete', layers: 3, layerT: t / 3, fix: true };
+      for (const sx of [-1, 1]) for (let c = 0; c < 3; c++) out.push({ ...base, x: sx * (core / 2 + t / 2), y, z: (c - 1) * W / 3, sx: t, sy: rh, sz: W / 3, axis: 'x', inward: -sx });
+      for (const sz of [-1, 1]) out.push({ ...base, x: 0, y, z: sz * (core / 2 + t / 2), sx: core, sy: rh, sz: t, axis: 'z', inward: -sz });
+    }
+    out.core = { w: core, h: rows * rh }; out.permanent = true;
     return out;
   },
   // goods on a wooden pallet: sacks soak fire, cartons shred
@@ -273,26 +279,33 @@ const B = {
     return out;
   },
 };
-let wheelGeo, wheelMat, hubMat;
+let wheelGeo, wheelMat, hubMat, coreMat, barMat;
 
 export function buildCover(type, x, z, opt = {}) {
   const boxes = B[type](opt), cover = { type, x, z, chunks: [], slots: [], dead: false, tall: type === 'pillar', total: 0, alive: 0, decor: [] };
-  if (boxes.swapDecor) boxes.decor = boxes.swapDecor;
+  if (boxes.permanent) cover.permanent = true;
+  if (boxes.core) { // exposed as the concrete comes away: dark aggregate and rebar
+    coreMat ||= new THREE.MeshStandardMaterial({ color: 0x5a5853, roughness: 1 }); barMat ||= new THREE.MeshStandardMaterial({ color: 0x6a3d22, roughness: 0.8, metalness: 0.2 });
+    const c = boxes.core, m = new THREE.Mesh(new THREE.BoxGeometry(c.w, c.h, c.w), coreMat); m.position.set(x, c.h / 2, z); m.castShadow = m.receiveShadow = true; G.scene.add(m);
+    for (const bx of [-1, 1]) for (const bz of [-1, 1]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, c.h, 6), barMat); r.position.set(bx * (c.w / 2 + 0.01), 0, bz * (c.w / 2 + 0.01)); m.add(r); }
+    for (let ry = 0.35; ry < c.h; ry += 0.5) { const tie = new THREE.Mesh(new THREE.BoxGeometry(c.w + 0.07, 0.025, c.w + 0.07), barMat); tie.position.y = ry - c.h / 2; m.add(tie); }
+    addStaticBox(x, c.h / 2, z, c.w / 2, c.h / 2, c.w / 2);
+  }
   cover.body = G.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   const swap = opt.axis === 'z';
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, minY = 1e9;
   for (const b of boxes) {
     if (swap) { [b.x, b.z] = [b.z, b.x]; [b.sx, b.sz] = [b.sz, b.sx]; }
     const pos = new THREE.Vector3(x + b.x, b.y, z + b.z), size = new THREE.Vector3(b.sx, b.sy, b.sz);
-    const ch = G.chunks.add({ pos, size, color: b.color, chip: b.chip, hp: b.hp, mat: b.mat, cover, fixed: true });
-    if (!ch) continue; cover.chunks.push(ch);
+    const ch = G.chunks.add({ pos, size, color: b.color, chip: b.chip, hp: b.hp, mat: b.mat, cover, fixed: true, layers: b.layers, axis: b.axis, layerT: b.layerT });
+    if (!ch) continue; cover.chunks.push(ch); ch.inward = b.inward; ch.fix = b.fix;
     minX = Math.min(minX, pos.x - size.x / 2); maxX = Math.max(maxX, pos.x + size.x / 2);
     minZ = Math.min(minZ, pos.z - size.z / 2); maxZ = Math.max(maxZ, pos.z + size.z / 2); minY = Math.min(minY, pos.y - size.y / 2);
   }
   // adjacency (face contact) + which pieces rest on the ground
   const cs = cover.chunks, E = 0.02;
   for (let a = 0; a < cs.length; a++) {
-    const A = cs[a]; A.grounded = A.pos.y - A.size.y / 2 < minY + 0.25;
+    const A = cs[a]; A.grounded = A.fix || A.pos.y - A.size.y / 2 < minY + 0.25;
     for (let b = a + 1; b < cs.length; b++) {
       const Bc = cs[b], gx = Math.abs(A.pos.x - Bc.pos.x) - (A.size.x + Bc.size.x) / 2; if (gx > E) continue;
       const gy = Math.abs(A.pos.y - Bc.pos.y) - (A.size.y + Bc.size.y) / 2; if (gy > E) continue;
