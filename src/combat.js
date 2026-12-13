@@ -76,6 +76,7 @@ export function explode(pos, radius, dmg, power, chunkMul = 0.6) {
       if (ch.gone || !ch.fixed) continue; const d = ch.pos.distanceTo(srcC); if (d > radius) continue;
       const f = 1 - d / radius; ch.hp -= dmg * f * chunkMul; if (ch.hp > 0) continue;
       dir.subVectors(ch.pos, srcC).normalize();
+      if (ch.layers > 1) { G.chunks.recede(ch, dir); continue; }
       if (Math.random() < 0.3) G.chunks.breakOff(ch, { x: dir.x * power * f * 1.4 + rand(-1, 1), y: (dir.y + 0.6) * power * f * 1.2, z: dir.z * power * f * 1.4 + rand(-1, 1) });
       else G.chunks.pulverize(ch, dir);
     }

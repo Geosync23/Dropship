@@ -6,4 +6,4 @@ export const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Mat
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
-export const ARENA = { minX: -21, maxX: 21, minZ: -8.5, maxZ: 8.5 };
+export const ARENA = { minX: -30, maxX: 25, minZ: -10, maxZ: 10 };

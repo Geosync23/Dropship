@@ -14,38 +14,38 @@ export class Enemy {
   constructor(spawn, exit, delay, role) {
     this.ch = new Character('enemy'); this.ch.owner = this; this.ch.pos.copy(spawn); this.ch.root.visible = false; this.ch.yaw = Math.PI / 2;
     this.hp = 100; this.dead = false; this.state = 'wait'; this.t = delay; this.exit = exit; this.role = role;
-    this.slot = null; this.suppress = 0; this.evalT = rand(1, 2); this.timer = 0; this.idealRange = role === 'flank' ? 11 : rand(11, 15);
+    this.slot = null; this.suppress = 0; this.evalT = rand(1, 2); this.timer = 0; this.idealRange = rand(12, 17);
     this.peekOff = new THREE.Vector3(); this.peek = false; this.aimP = new THREE.Vector3(); this.burst = 0; this.fireCd = 0; this.order = null; this.blocked = 0;
     this.laser = new THREE.Mesh(laserGeo, new THREE.MeshBasicMaterial({ color: 0xff2010, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     this.laser.visible = false; this.laser.frustumCulled = false; G.scene.add(this.laser);
     this.ring = makeRing(0xff3b22, 1.0); this.ring.material.opacity = 0.3; this.ring.visible = false; G.scene.add(this.ring);
   }
   releaseSlot() { if (this.slot && this.slot.occupant === this) this.slot.occupant = null; this.slot = null; }
-  toCover(t) { this.state = 'cover'; this.timer = t ?? rand(1.1, 2.6); this.peek = false; this.ch.aimAt = null; this.laser.visible = false; G.director.release(this); }
-  pickSlot(force) {
+  toCover(t) { this.state = 'cover'; this.timer = t ?? rand(2.2, 4.2); this.peek = false; this.ch.aimAt = null; this.laser.visible = false; G.director.release(this); }
+  pickSlot(force, shuffle) {
     const P = G.player.ch.pos, me = this.ch.pos; let best = null, bs = -1e9;
     _a.set(P.x, 1.5, P.z);
+    if (!G.alert) { // not in contact yet: settle behind the nearest thing that shields them from the loading door
+      for (const s of G.slots) { if (s.dead || s.occupant || s.normal.x > -0.5 || s.pos.x < 8) continue; const sc = -Math.hypot(s.pos.x - me.x, s.pos.z - me.z) + rand(-1, 1); if (sc > bs) { bs = sc; best = s; } }
+    } else
     for (const s of G.slots) {
       if (s.dead || (s.occupant && s.occupant !== this)) continue;
       if (force && s === this.slot) continue;
-      const d = Math.hypot(s.pos.x - P.x, s.pos.z - P.z); if (d < 7) continue;
+      const d = Math.hypot(s.pos.x - P.x, s.pos.z - P.z); if (d < 8) continue;
+      if (s.pos.x < P.x + 6 || s.cover.type === 'car') continue; // hold a line in front of the player: never beside or behind
+      if (shuffle && (s.cover === this.slot?.cover || Math.hypot(s.pos.x - me.x, s.pos.z - me.z) > 11)) continue;
       const facing = ((P.x - s.pos.x) * s.normal.x + (P.z - s.pos.z) * s.normal.z) / d; if (facing < 0.3) continue;
       _b.set(s.pos.x, 0.55, s.pos.z); if (losClear(_a, _b)) continue; // cover must actually block the player's view
       let sc = 10 - Math.abs(d - this.idealRange) * 0.55 - Math.hypot(s.pos.x - me.x, s.pos.z - me.z) * 0.16 + rand(-1, 1) + facing * 1.5;
       for (const o of G.enemies) if (o !== this && !o.dead && o.slot && Math.hypot(o.slot.pos.x - s.pos.x, o.slot.pos.z - s.pos.z) < 2.2) sc -= 2.5;
-      if (this.role === 'flank') {
-        sc += Math.abs(s.pos.z - P.z) * 0.35;
-        _b.set(s.pos.x, 1.5, s.pos.z); _d.set(P.x, 0.55, P.z); if (losClear(_b, _d)) sc += 5; // angle on the player's crouch spot
-      }
       if (sc > bs) { bs = sc; best = s; }
     }
     if (!best) { // nothing usable: hold a spot in the open at range
       _d.set(me.x - P.x, 0, me.z - P.z); if (_d.lengthSq() < 0.01) _d.set(1, 0, 0); _d.normalize();
-      const pos = new THREE.Vector3(clamp(P.x + _d.x * 11, ARENA.minX + 1, ARENA.maxX - 1), 0, clamp(P.z + _d.z * 11, ARENA.minZ + 1, ARENA.maxZ - 1));
+      const pos = new THREE.Vector3(clamp(Math.max(P.x + 8, P.x + _d.x * 12), -10, ARENA.maxX - 1), 0, clamp(P.z + _d.z * 11, ARENA.minZ + 1, ARENA.maxZ - 1));
       best = { pos, normal: _d.clone().negate(), cover: null, pseudo: true, occupant: null };
     }
     this.releaseSlot(); this.slot = best; best.occupant = this;
-    if (this.role === 'flank' && !best.pseudo && this.state !== 'exit' && Math.random() < 0.6) G.ui.callout(this.ch, 'FLANKING!');
     this.ch.setPath(G.nav.findPath(me, best.pos)); this.state = 'move'; this.ch.crouch = false; this.peek = false; this.ch.aimAt = null; this.laser.visible = false; G.director.release(this);
     return best;
   }
@@ -82,22 +82,23 @@ export class Enemy {
       case 'wait': this.t -= dt; if (this.t <= 0) { this.state = 'exit'; ch.root.visible = true; ch.setPath([this.exit]); } break;
       case 'exit': if (ch.followPath(dt, 4.2)) this.pickSlot(); break;
       case 'move':
-        if (ch.followPath(dt, this.role === 'flank' ? 4.9 : 4.5)) { this.state = 'cover'; this.timer = rand(0.4, 1.3); this.reevalT = 4; ch.faceDir = this.slot.normal; }
+        if (ch.followPath(dt, 4.3)) { this.state = 'cover'; this.timer = rand(0.4, 1.3); this.reevalT = 4; ch.faceDir = this.slot.normal; }
         else if (this.slot.dead || (this.slot.occupant !== this)) this.pickSlot();
         break;
       case 'cover': {
-        ch.crouch = !this.slot.pseudo; this.peek = false;
-        if (P.dead) break;
+        ch.crouch = !this.slot.pseudo && G.alert; this.peek = false;
+        if (P.dead || !G.alert) break;
         this.timer -= dt * (this.suppress > 0.6 ? 0.15 : 1);
         this.evalT -= dt;
         if (this.evalT <= 0) { this.evalT = rand(0.9, 1.5); if (!this.slotGood() || this.blocked >= 4) { this.blocked = 0; this.pickSlot(true); break; } }
         if (this.timer <= 0) {
-          if (this.order === 'advance') { this.order = null; this.idealRange = Math.max(7, this.idealRange - 4); G.ui.callout(ch, 'MOVING UP!'); this.pickSlot(true); break; }
+          if (this.order === 'advance') { this.order = null; this.idealRange = Math.max(10, this.idealRange - 2.5); G.ui.callout(ch, 'MOVING UP!'); this.pickSlot(true); break; }
+          if (this.order === 'shuffle') { this.order = null; G.ui.callout(ch, 'MOVING!'); this.pickSlot(true, true); break; }
           if (this.order === 'grenade') {
             this.order = null; this.state = 'throw'; this.t = 0.55; this.peek = true; P.ch.chest(this.aimP); findPeek(this.slot, this.aimP, this.peekOff); G.ui.callout(ch, 'FRAG OUT!'); break;
           }
           if (G.director.take(this)) {
-            this.state = 'aim'; this.t = rand(0.4, 0.7); this.burst = 3 + ((Math.random() * 4) | 0); this.peek = true;
+            this.state = 'aim'; this.t = rand(0.7, 1.05); this.burst = 3 + ((Math.random() * 3) | 0); this.peek = true;
             P.ch.chest(this.aimP); findPeek(this.slot, this.aimP, this.peekOff);
           } else this.timer = 0.3;
         }
@@ -131,25 +132,29 @@ export class Enemy {
   }
 }
 
-// Squad brain: rations who may shoot, orders advances, flushes a camping player with grenades.
+// Squad brain: rations who may shoot, keeps people shifting between cover, and only occasionally pushes the line.
 export class Director {
-  constructor() { this.tokens = new Set(); this.advT = 7; this.nadeT = 9; this.max = 2; }
-  take(e) { if (this.tokens.has(e)) return true; if (this.tokens.size >= this.max) return false; this.tokens.add(e); return true; }
+  constructor() { this.tokens = new Set(); this.advT = rand(16, 22); this.moveT = rand(5, 7); this.nadeT = 20; this.max = 2; }
+  take(e) { if (!G.alert) return false; if (this.tokens.has(e)) return true; if (this.tokens.size >= this.max) return false; this.tokens.add(e); return true; }
   release(e) { this.tokens.delete(e); }
   update(dt) {
-    const live = G.enemies.filter((e) => !e.dead && e.state !== 'wait' && e.state !== 'exit'); if (!live.length || G.player.dead) return;
-    this.max = live.length >= 6 ? 3 : live.length >= 2 ? 2 : 1;
-    const P = G.player, inCover = live.filter((e) => e.state === 'cover' && e.suppress < 0.5 && !e.order);
+    const P = G.player;
+    if (!G.alert && P.control && P.ch.pos.x > -15.5) { G.alert = true; const l = G.enemies.find((e) => !e.dead); if (l) G.ui.callout(l.ch, 'CONTACT!'); }
+    const live = G.enemies.filter((e) => !e.dead && e.state !== 'wait' && e.state !== 'exit'); if (!live.length || P.dead || !G.alert) return;
+    this.max = live.length >= 3 ? 2 : 1;
+    const ready = live.filter((e) => e.state === 'cover' && e.suppress < 0.5 && !e.order), moving = live.some((e) => e.state === 'move');
+    // one at a time, someone breaks cover and runs to a neighbouring position
+    this.moveT -= dt;
+    if (this.moveT <= 0 && ready.length && !moving) { this.moveT = rand(5.5, 9); const e = ready[(Math.random() * ready.length) | 0]; e.order = 'shuffle'; e.timer = Math.min(e.timer, 0.4); }
     this.advT -= dt;
-    if (this.advT <= 0 && inCover.length) {
-      this.advT = rand(5, 8);
-      inCover.sort((a, b) => b.ch.pos.distanceToSquared(P.ch.pos) - a.ch.pos.distanceToSquared(P.ch.pos));
-      const e = inCover[0]; if (e.ch.pos.distanceTo(P.ch.pos) > 9) { e.order = 'advance'; e.timer = Math.min(e.timer, 0.3); }
+    if (this.advT <= 0 && ready.length && !moving) {
+      this.advT = rand(16, 24); ready.sort((a, b) => b.ch.pos.distanceToSquared(P.ch.pos) - a.ch.pos.distanceToSquared(P.ch.pos));
+      const e = ready[0]; if (e.ch.pos.distanceTo(P.ch.pos) > 13) { e.order = 'advance'; e.timer = Math.min(e.timer, 0.4); }
     }
     this.nadeT -= dt;
-    if (this.nadeT <= 0 && P.inCover && P.sameSlotT > 6.5) {
-      const c = inCover.filter((e) => { const d = e.ch.pos.distanceTo(P.ch.pos); return d > 7 && d < 22; });
-      if (c.length) { const e = c[(Math.random() * c.length) | 0]; e.order = 'grenade'; e.timer = 0; this.nadeT = rand(10, 14); P.sameSlotT = 1.5; }
+    if (this.nadeT <= 0 && P.inCover && P.sameSlotT > 12) {
+      const c = ready.filter((e) => { const d = e.ch.pos.distanceTo(P.ch.pos); return d > 8 && d < 20; });
+      if (c.length) { const e = c[(Math.random() * c.length) | 0]; e.order = 'grenade'; e.timer = 0; this.nadeT = rand(20, 28); P.sameSlotT = 3; }
     }
   }
 }

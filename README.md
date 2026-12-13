@@ -10,26 +10,28 @@ npm run build    # -> dist/index.html
 ```
 
 ## Controls
-- **Tap cover** – run to it and lock in (auto-crouch; the game picks the side that shields you from the most hostiles, biased to where you tapped)
-- **Tap a hostile** – pop out and fire a burst · **hold** for full auto · tap red barrels to shoot them
-- **Tap / drag on the ground** – move in the open
-- **While locked in cover** – every tap shoots (snaps to the nearest hostile, otherwise fires at the tapped spot); **long-press** (~0.5 s, a ring fills) on ground or another cover piece to relocate, or use the **Leave cover / Take cover** button
+- **Tap the ground** – move (drag to steer). You cannot fire in the open.
+- **Double-tap cover** – walk there and lock in. Once locked, only the **Leave cover** button releases you.
+- **In cover, touch and hold** – full-auto fire; the aim follows your finger, snapping to a hostile near it, otherwise raking the spot
+  under it. A quick tap squeezes off a short burst.
 - **Frag** then tap the ground – throw a grenade · **Reload** – reload early
 - Intro: Open bay doors → Deploy ropes → Descend
 
 ## What's in the module
-- Dropship fly-in with four vertical ducted turbines, bay doors, six verlet ropes, rotor wash that shoves loose debris
-- Cover is built from ~3,800 small hidden pieces under seamless rest-space textures: bullets punch holes, pieces knock loose as rubble,
-  and anything no longer connected to the ground through intact neighbours falls. The cars are one-cell-thick voxel shells with glass, lights and wheels
+- Dropship insertion into a loading yard, then an assault on a warehouse: four hostiles working the floor, four more through the east shutter
+- Cover is what a warehouse has: structural pillars, pallet racking (crouch behind floor stock, fire through the gap under the first
+  shelf), palletised sacks and cartons, forklifts, generator sets, conveyors. About 6,800 small hidden pieces under seamless textures;
+  anything no longer connected to the ground through intact neighbours falls
+- The building's masonry walls are four layers deep: fire leaves dents that deepen before a hole ever opens
 - Hitscan bullets are raycast against the real geometry, so cover only protects while it physically exists
 - Characters are procedurally animated until killed, then every body part becomes a jointed rigid body that inherits its
   animated velocity (shot mid-stride = limp body carrying its momentum)
-- Enemy squad AI: cover scoring against the player's line of sight, fire tokens (some shoot while others move),
-  suppression, flankers, advances, relocation when cover fails, grenades to flush a camping player
-- Two APC waves, explosive barrels, synthesized audio, hit-stop, screen shake
+- Squad AI tuned for a slower firefight: they hold a line in front of you (never beside or behind), one at a time breaks cover to
+  shift position, pushes are rare, bursts are telegraphed with a laser, and a grenade only comes if you camp one spot
+- Explosive barrels, synthesized audio, hit-stop, screen shake
 
 ## Layout
 `src/main.js` game loop, intro, waves, camera, input · `src/cover.js` destructible chunks + props ·
 `src/character.js` rig, animation, ragdoll · `src/enemy.js` AI + squad director · `src/player.js` ·
-`src/combat.js` bullets, explosions, grenades · `src/vehicles.js` dropship + APC · `src/env.js` city + level ·
+`src/combat.js` bullets, explosions, grenades · `src/vehicles.js` dropship · `src/warehouse.js` yard, warehouse + level ·
 `src/fx.js` particles/debris/tracers · `src/audio.js` synth audio · `src/nav.js` grid A*

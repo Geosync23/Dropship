@@ -30,7 +30,7 @@ const TEX = {
     for (let i = 0; i < S; i += 5) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, S); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(S, i); x.stroke(); } speck(x, S, 1500, 80, 255, 0.2); }, 128),
   glass: () => tex((x, S) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, S, S); }, 8),
 };
-const MATS = { concrete: { cap: 1900, tile: 0.5, rough: 0.92 }, brick: { cap: 900, tile: 1, rough: 0.9 }, wood: { cap: 700, tile: 1, rough: 0.85 }, metal: { cap: 2300, tile: 0.5, rough: 0.5, metal: 0.25 }, sand: { cap: 320, tile: 2, rough: 1 }, glass: { cap: 300, tile: 1, rough: 0.15, metal: 0.3 } };
+const MATS = { concrete: { cap: 1500, tile: 0.5, rough: 0.92 }, brick: { cap: 2000, tile: 1, rough: 0.9 }, wood: { cap: 2600, tile: 1, rough: 0.85 }, metal: { cap: 3800, tile: 0.5, rough: 0.5, metal: 0.25 }, sand: { cap: 500, tile: 2, rough: 1 }, glass: { cap: 300, tile: 1, rough: 0.15, metal: 0.3 } };
 const TCACHE = {};
 const MAX_DYN = 300;
 
@@ -61,10 +61,11 @@ export class Chunks {
   }
   add(o) {
     const set = this.sets[o.mat]; const i = set.free.pop(); if (i === undefined) return null;
-    const ch = { set, i, body: null, col: null, size: o.size.clone(), pos: o.pos.clone(), color: new THREE.Color(o.color), chip: o.chip ?? o.color, hp: o.hp, mat: o.mat, cover: o.cover || null, fixed: !!o.fixed, gone: false, nb: [], grounded: false, mark: 0 };
+    const ch = { set, i, body: null, col: null, size: o.size.clone(), pos: o.pos.clone(), color: new THREE.Color(o.color), chip: o.chip ?? o.color, hp: o.hp, mat: o.mat, cover: o.cover || null, fixed: !!o.fixed, gone: false, nb: [], grounded: false, mark: 0, maxHp: o.hp, layers: o.layers || 1, axis: o.axis, layerT: o.layerT };
     set.rest.setXYZ(i, o.pos.x, o.pos.y, o.pos.z); set.size.setXYZ(i, o.size.x, o.size.y, o.size.z); set.rest.needsUpdate = set.size.needsUpdate = true;
     _m.compose(o.pos, _q.set(0, 0, 0, 1), o.size); set.mesh.setMatrixAt(i, _m); set.mesh.setColorAt(i, ch.color); set.dirty = true;
     if (o.fixed) this.collider(ch, o.cover.body, true);
+    else { ch.body = G.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(o.pos.x, o.pos.y, o.pos.z).setLinearDamping(0.2).setAngularDamping(0.6)); this.collider(ch, ch.body, false); if (o.vel) ch.body.setLinvel(o.vel, true); ch.body.setAngvel({ x: rand(-6, 6), y: rand(-6, 6), z: rand(-6, 6) }, true); this.dyn.push(ch); }
     return ch;
   }
   remove(ch) {
@@ -73,7 +74,7 @@ export class Chunks {
     if (ch.body) G.world.removeRigidBody(ch.body); else G.world.removeCollider(ch.col, false);
     ch.set.mesh.setMatrixAt(ch.i, _zero); ch.set.free.push(ch.i); ch.set.dirty = true;
   }
-  left(ch) { const cv = ch.cover; if (!cv) return; cv.alive--; this.dirtyCovers.add(cv); if (!cv.dead && cv.alive / cv.total < 0.45) { cv.dead = true; G.onCoverDead?.(cv); } }
+  left(ch) { const cv = ch.cover; if (!cv) return; cv.alive--; this.dirtyCovers.add(cv); if (!cv.dead && !cv.wall && cv.alive / cv.total < 0.45) { cv.dead = true; G.onCoverDead?.(cv); } }
   // fixed piece comes loose and becomes a rigid body
   breakOff(ch, vel) {
     if (ch.gone || !ch.fixed) return;
@@ -91,9 +92,21 @@ export class Chunks {
     G.fx.chips(_p, dir, 4, ch.chip, 4.5, Math.min(ch.size.x, ch.size.y, ch.size.z) * 0.45);
     const wasFixed = ch.fixed; ch.fixed = false; this.remove(ch); if (wasFixed) this.left(ch);
   }
+  // structural walls are several layers deep: losing a layer leaves a dent, not a hole
+  recede(ch, dir) {
+    const ax = ch.axis, t = ch.layerT, sg = dir[ax] >= 0 ? 1 : -1, set = ch.set;
+    _p.copy(ch.pos); _p[ax] -= sg * (ch.size[ax] / 2 - t / 2);
+    G.fx.chips(_p, _n.set(0, 0, 0).setComponent(ax === 'x' ? 0 : 2, -sg), 5, ch.chip, 4, 0.07);
+    if (Math.random() < 0.45) this.add({ pos: _p, size: _s.set(rand(0.1, 0.2), rand(0.08, 0.16), rand(0.1, 0.2)), color: ch.chip, hp: 10, mat: ch.mat, vel: { x: (ax === 'x' ? -sg : rand(-0.5, 0.5)) * rand(1, 2.5), y: rand(0.5, 2), z: (ax === 'z' ? -sg : rand(-0.5, 0.5)) * rand(1, 2.5) } });
+    ch.pos[ax] += sg * t / 2; ch.size[ax] -= t; ch.layers--; ch.hp = ch.maxHp; ch.color.set(0xb9aa9c).multiplyScalar(0.75 + 0.08 * ch.layers);
+    set.rest.setXYZ(ch.i, ch.pos.x, ch.pos.y, ch.pos.z); set.size.setXYZ(ch.i, ch.size.x, ch.size.y, ch.size.z); set.rest.needsUpdate = set.size.needsUpdate = true;
+    _m.compose(ch.pos, _q.set(0, 0, 0, 1), ch.size); set.mesh.setMatrixAt(ch.i, _m); set.mesh.setColorAt(ch.i, ch.color); set.dirty = true;
+    G.colliderInfo.delete(ch.col.handle); G.world.removeCollider(ch.col, false); this.collider(ch, ch.cover.body, true);
+  }
   // a piece that ran out of health: knock it out as rubble, or grind it to bits
   destroy(ch, dir, power) {
     if (ch.gone) return;
+    if (ch.fixed && ch.layers > 1) return this.recede(ch, dir);
     if (ch.fixed && ch.mat !== 'glass' && Math.random() < 0.6) this.breakOff(ch, { x: (dir.x * rand(0.3, 1) + rand(-0.4, 0.4)) * power, y: rand(0.3, 1.1) * power, z: (dir.z * rand(0.3, 1) + rand(-0.4, 0.4)) * power });
     else this.pulverize(ch, dir);
   }
@@ -135,7 +148,7 @@ export class Chunks {
     for (const s of Object.values(this.sets)) if (s.dirty) { s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor.needsUpdate = true; s.dirty = false; }
   }
 }
-const _UP = new THREE.Vector3(0, 1, 0);
+const _UP = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 
 // ---------- cover blueprints (local space: length along X, origin on ground). Many small pieces, one seamless surface ----------
 const tint = (hex, v) => _c.set(hex).multiplyScalar(1 + rand(-v, v)).getHex();
@@ -178,7 +191,57 @@ const B = {
   },
   pillar() {
     const out = [], u = 0.2;
-    shell(4, 15, 4, () => true, (i, k, j) => out.push({ x: (i - 1.5) * u, y: (k + 0.5) * u, z: (j - 1.5) * u, sx: u, sy: u, sz: u, color: 0x8c8a85, chip: 0x7d7b76, hp: 32, mat: 'concrete' }));
+    shell(3, 20, 3, () => true, (i, k, j) => out.push({ x: (i - 1) * u, y: (k + 0.5) * 0.25, z: (j - 1) * u, sx: u, sy: 0.25, sz: u, color: k < 4 ? 0xc9a227 : k === 4 ? 0x2a2a2a : 0xa09e97, chip: 0x8a8882, hp: 24, mat: 'concrete' }));
+    return out;
+  },
+  // goods on a wooden pallet: sacks soak fire, cartons shred
+  pallet(o) {
+    const out = [], u = 0.24, h = o.h || 5, sacks = o.kind === 'sacks';
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) out.push({ x: (i - 2) * u, y: 0.07, z: (j - 1.5) * u, sx: u, sy: 0.14, sz: u, color: 0xb89a6a, chip: 0x9a7748, hp: 14, mat: 'wood' });
+    const base = sacks ? 0xb8a67a : o.kind === 'wrap' ? 0xcfd3d6 : 0xb58f5c;
+    shell(5, h, 4, () => true, (i, k, j) => out.push({ x: (i - 2) * u, y: 0.14 + (k + 0.5) * u, z: (j - 1.5) * u, sx: u, sy: u, sz: u, color: sacks ? ((k % 2) ? 0xb8a67a : 0xa8966c) : base, chip: sacks ? 0x9b8a62 : 0xa88556, hp: sacks ? 36 : 11, mat: sacks ? 'sand' : 'wood' }));
+    return out;
+  },
+  // pallet racking: crouch behind the floor stock, stand and fire through the gap under the first shelf
+  rack() {
+    const out = [], u = 0.3, L = 3.6, blue = 0x2f4f7a, orange = 0xd0661c, decks = [1.7, 2.9];
+    for (const px of [-1.76, 0, 1.76]) for (const pz of [-0.41, 0.41]) for (let k = 0; k < 12; k++) out.push({ x: px, y: 0.15 + k * 0.3, z: pz, sx: 0.08, sy: 0.3, sz: 0.08, color: blue, chip: blue, hp: 26, mat: 'metal' });
+    for (const dy of decks) {
+      for (const pz of [-0.41, 0.41]) for (let i = 0; i < 12; i++) out.push({ x: (i + 0.5) * u - L / 2, y: dy - 0.05, z: pz, sx: u, sy: 0.1, sz: 0.06, color: orange, chip: orange, hp: 24, mat: 'metal' });
+      for (let i = 0; i < 6; i++) out.push({ x: (i + 0.5) * 0.6 - L / 2, y: dy + 0.025, z: 0, sx: 0.6, sy: 0.05, sz: 0.76, color: 0xc2a878, chip: 0x9a7748, hp: 12, mat: 'wood' });
+    }
+    const cols = [0xb58f5c, 0xa8834f, 0xc09a66, 0x8f7a5a, 0x6f7f8c, 0xb9b2a2];
+    const stock = (g, y, h) => { const c = cols[(Math.random() * cols.length) | 0]; shell(2, h, 2, () => true, (i, k, j) => out.push({ x: g * 0.6 + (i + 0.5) * u - L / 2, y: y + (k + 0.5) * u, z: (j - 0.5) * u, sx: u * 0.97, sy: u, sz: u, color: c, chip: 0xa88556, hp: 11, mat: 'wood' })); };
+    for (let g = 0; g < 6; g++) { stock(g, 0, 3 + (Math.random() < 0.5 ? 1 : 0)); if (Math.random() < 0.8) stock(g, 1.75, 2 + (Math.random() < 0.4 ? 1 : 0)); if (Math.random() < 0.6) stock(g, 2.95, 1 + (Math.random() < 0.5 ? 1 : 0)); }
+    return out;
+  },
+  forklift() {
+    const out = [], u = 0.2, yel = 0xd9a514, dk = 0x23252a, y0 = 0.2;
+    const hts = [5, 5, 5, 5, 3, 3, 3, 4, 4, 4];
+    shell(10, 5, 6, (i, k) => k < hts[i], (i, k, j) => out.push({ x: (i + 0.5) * u - 1.0, y: y0 + (k + 0.5) * u, z: (j - 2.5) * u, sx: u, sy: u, sz: u, color: k === 0 ? dk : (i < 4 && k === 4) ? 0xb88a10 : (i >= 4 && i <= 6 && k === 2) ? dk : yel, chip: yel, hp: 42, mat: 'metal' }));
+    for (const px of [-0.55, 0.55]) for (const pz of [-0.5, 0.5]) for (let k = 0; k < 5; k++) out.push({ x: px, y: (px < 0 ? 1.2 : 1.0) + 0.1 + k * 0.2 + (px < 0 ? 0 : 0), z: pz, sx: 0.07, sy: 0.2, sz: 0.07, color: dk, chip: dk, hp: 20, mat: 'metal' });
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) out.push({ x: -0.5 + i * 0.2, y: 2.23, z: (j - 2) * 0.22, sx: 0.2, sy: 0.06, sz: 0.22, color: dk, chip: dk, hp: 20, mat: 'metal' });
+    for (const pz of [-0.36, 0.36]) { for (let k = 0; k < 11; k++) out.push({ x: 1.06, y: 0.125 + k * 0.25, z: pz, sx: 0.12, sy: 0.25, sz: 0.12, color: 0x3a3d42, chip: dk, hp: 40, mat: 'metal' }); for (let i = 0; i < 4; i++) out.push({ x: 1.22 + i * 0.2, y: 0.33, z: pz, sx: 0.2, sy: 0.06, sz: 0.1, color: 0x55585c, chip: dk, hp: 40, mat: 'metal' }); }
+    for (const by of [0.5, 1.5, 2.5]) for (let j = 0; j < 3; j++) out.push({ x: 1.06, y: by, z: (j - 1) * 0.2, sx: 0.08, sy: 0.12, sz: 0.2, color: 0x3a3d42, chip: dk, hp: 40, mat: 'metal' });
+    shell(3, 3, 4, () => true, (i, k, j) => out.push({ x: 1.3 + i * 0.24, y: 0.36 + (k + 0.5) * 0.24, z: (j - 1.5) * 0.24, sx: 0.24, sy: 0.24, sz: 0.24, color: 0xb58f5c, chip: 0xa88556, hp: 11, mat: 'wood' }));
+    out.decor = []; for (const wx of [-0.6, 0.6]) for (const wz of [-0.56, 0.56]) out.decor.push({ kind: 'wheel', x: wx, y: 0.3, z: wz, s: 0.85 });
+    return out;
+  },
+  // generator set: steel housing, vents, control panel, exhaust stack
+  machine() {
+    const out = [], u = 0.2, body = 0x56697a;
+    const top = (i, j) => (i >= 9 && i <= 10 && j >= 1 && j <= 2) ? 11 : 7;
+    shell(12, 11, 5, (i, k, j) => k < top(i, j), (i, k, j) => {
+      let c = body; if (k === 0) c = 0x1f2328; else if (k >= 7) c = 0x2a2d31; else if ((k === 3 || k === 4) && (j === 0 || j === 4) && i > 1 && i < 8 && i % 2 === 0) c = 0x15181b;
+      else if (i === 0 && k >= 4 && k <= 5 && j >= 1 && j <= 3) c = j === 1 ? 0xb8322a : j === 3 ? 0x3a9a4a : 0xc9ccd0; else if (k === 6) c = 0x4a5b6a;
+      out.push({ x: (i + 0.5) * u - 1.2, y: (k + 0.5) * u, z: (j - 2) * u, sx: u, sy: u, sz: u, color: c, chip: body, hp: 60, mat: 'metal' });
+    });
+    return out;
+  },
+  conveyor() {
+    const out = [], u = 0.2, green = 0x3f6b4f;
+    shell(16, 5, 4, (i, k, j) => k >= 3 || j === 0 || j === 3, (i, k, j) => out.push({ x: (i + 0.5) * u - 1.6, y: (k + 0.5) * u, z: (j - 1.5) * u, sx: u, sy: u, sz: u, color: k === 4 ? (i % 2 ? 0x1c1c1e : 0x26262a) : k === 0 ? 0x23252a : green, chip: green, hp: 40, mat: 'metal' }));
+    for (const bx of [-1.1, -0.1, 0.9]) if (Math.random() < 0.8) shell(2, 2, 2, () => true, (i, k, j) => out.push({ x: bx + i * u, y: 1.0 + (k + 0.5) * u, z: (j - 0.5) * u, sx: u, sy: u, sz: u, color: 0xb58f5c, chip: 0xa88556, hp: 10, mat: 'wood' }));
     return out;
   },
   sandbags(o) {
@@ -214,6 +277,7 @@ let wheelGeo, wheelMat, hubMat;
 
 export function buildCover(type, x, z, opt = {}) {
   const boxes = B[type](opt), cover = { type, x, z, chunks: [], slots: [], dead: false, tall: type === 'pillar', total: 0, alive: 0, decor: [] };
+  if (boxes.swapDecor) boxes.decor = boxes.swapDecor;
   cover.body = G.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   const swap = opt.axis === 'z';
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, minY = 1e9;
@@ -228,19 +292,19 @@ export function buildCover(type, x, z, opt = {}) {
   // adjacency (face contact) + which pieces rest on the ground
   const cs = cover.chunks, E = 0.02;
   for (let a = 0; a < cs.length; a++) {
-    const A = cs[a]; A.grounded = A.pos.y - A.size.y / 2 < minY + 0.04;
+    const A = cs[a]; A.grounded = A.pos.y - A.size.y / 2 < minY + 0.25;
     for (let b = a + 1; b < cs.length; b++) {
       const Bc = cs[b], gx = Math.abs(A.pos.x - Bc.pos.x) - (A.size.x + Bc.size.x) / 2; if (gx > E) continue;
       const gy = Math.abs(A.pos.y - Bc.pos.y) - (A.size.y + Bc.size.y) / 2; if (gy > E) continue;
       const gz = Math.abs(A.pos.z - Bc.pos.z) - (A.size.z + Bc.size.z) / 2; if (gz > E) continue;
-      if ((gx > -E ? 1 : 0) + (gy > -E ? 1 : 0) + (gz > -E ? 1 : 0) !== 1) continue; // touching on exactly one axis = shared face
+      if ((gx > -E ? 1 : 0) + (gy > -E ? 1 : 0) + (gz > -E ? 1 : 0) > 1) continue; // shared face or overlap, not just an edge
       A.nb.push(Bc); Bc.nb.push(A);
     }
   }
   for (const d of boxes.decor || []) {
     wheelGeo ||= new THREE.CylinderGeometry(0.34, 0.34, 0.22, 18).rotateX(Math.PI / 2); wheelMat ||= new THREE.MeshStandardMaterial({ color: 0x111112, roughness: 0.95 }); hubMat ||= new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.4, metalness: 0.3 });
     const m = new THREE.Mesh(wheelGeo, wheelMat); const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.24, 12).rotateX(Math.PI / 2), hubMat); m.add(hub);
-    const lx = swap ? d.z : d.x, lz = swap ? d.x : d.z; m.position.set(x + lx, d.y, z + lz); if (swap) m.rotation.y = Math.PI / 2; m.castShadow = true; G.scene.add(m);
+    const lx = swap ? d.z : d.x, lz = swap ? d.x : d.z; m.position.set(x + lx, d.y, z + lz); if (d.s) m.scale.setScalar(d.s); if (swap) m.rotation.y = Math.PI / 2; m.castShadow = true; G.scene.add(m);
     cover.decor.push({ mesh: m, pop: () => { G.scene.remove(m); const p = G.props.add('tire', m.position.x, m.position.y, m.position.z, { upright: true, rot: swap ? Math.PI / 2 : 0 }); p.body.setLinvel({ x: rand(-2, 2), y: rand(1, 3), z: rand(-2, 2) }, true); } });
   }
   cover.total = cover.alive = cs.length;
@@ -248,6 +312,27 @@ export function buildCover(type, x, z, opt = {}) {
   G.nav.block(minX - 0.3, maxX + 0.3, minZ - 0.3, maxZ + 0.3, 1);
   G.covers.push(cover);
   return cover;
+}
+
+// structural wall: one piece per 0.4 m cell, four 0.2 m layers deep. Fire leaves dents before it ever opens a hole.
+export function buildWall({ axis, from, to, at, out, height = 3.2, gap }) {
+  const cover = { type: 'wall', wall: true, chunks: [], slots: [], dead: false, tall: true, total: 0, alive: 0, decor: [] };
+  cover.body = G.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  const c = 0.4, T = 0.8, n = Math.round((to - from) / c), rows = Math.round(height / c), thick = axis === 'x' ? 'z' : 'x';
+  for (let i = 0; i < n; i++) {
+    const a = from + (i + 0.5) * c; if (gap && a > gap[0] && a < gap[1]) continue;
+    for (let r = 0; r < rows; r++) {
+      const pos = axis === 'x' ? new THREE.Vector3(a, (r + 0.5) * c, at + out * T / 2) : new THREE.Vector3(at + out * T / 2, (r + 0.5) * c, a);
+      const size = axis === 'x' ? new THREE.Vector3(c, c, T) : new THREE.Vector3(T, c, c);
+      const ch = G.chunks.add({ pos, size, color: r < 3 ? 0xd9d2c8 : 0xffffff, chip: 0x8a4a3a, hp: 55, mat: 'brick', cover, fixed: true, layers: 4, axis: thick, layerT: 0.2 });
+      if (!ch) continue; ch.gi = i; ch.gr = r; ch.grounded = r === 0 || r === rows - 1; cover.chunks.push(ch);
+    }
+  }
+  const map = new Map(); for (const ch of cover.chunks) map.set(ch.gi * 100 + ch.gr, ch);
+  for (const ch of cover.chunks) for (const [di, dr] of [[1, 0], [0, 1]]) { const o = map.get((ch.gi + di) * 100 + ch.gr + dr); if (o) { ch.nb.push(o); o.nb.push(ch); } }
+  cover.total = cover.alive = cover.chunks.length;
+  cover.fp = axis === 'x' ? { minX: from, maxX: to, minZ: Math.min(at, at + out * T), maxZ: Math.max(at, at + out * T) } : { minX: Math.min(at, at + out * T), maxX: Math.max(at, at + out * T), minZ: from, maxZ: to };
+  G.covers.push(cover); return cover;
 }
 
 // slots: positions hugging each face of a cover footprint
@@ -286,6 +371,9 @@ export class Props {
     if (type === 'barrel') {
       mesh = new THREE.Mesh(PG.barrel, PM.barrel); for (const h of [-0.28, 0.28]) { const b = new THREE.Mesh(PG.band, PM.band); b.position.y = h; mesh.add(b); }
       cd = RAPIER.ColliderDesc.cylinder(0.45, 0.3); mass = 30; hp = 30; explosive = true;
+    } else if (type === 'drum') {
+      mesh = new THREE.Mesh(PG.barrel, PM.barrelB); for (const h of [-0.28, 0.28]) { const b = new THREE.Mesh(PG.band, PM.band); b.position.y = h; mesh.add(b); }
+      cd = RAPIER.ColliderDesc.cylinder(0.45, 0.3); mass = 40;
     } else if (type === 'cone') {
       mesh = new THREE.Mesh(PG.cone, PM.cone); const b = new THREE.Mesh(PG.coneBase, PM.cone); b.position.y = -0.25; mesh.add(b);
       const s = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.105, 0.1, 10), PM.stripe); s.position.y = 0.03; mesh.add(s);

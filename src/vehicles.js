@@ -79,7 +79,7 @@ export class Dropship {
     this.ropes = this.anchors.map(() => ({ p: Array.from({ length: ROPE_N }, () => new THREE.Vector3()), q: Array.from({ length: ROPE_N }, () => new THREE.Vector3()), init: false }));
     this.ropeMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 5), M(0x14130f, 0.9, 0), 6 * (ROPE_N - 1));
     this.ropeMesh.frustumCulled = false; this.ropeMesh.castShadow = true; G.scene.add(this.ropeMesh);
-    this.hover = new THREE.Vector3(-11, 9.6, 0); this.start = new THREE.Vector3(-78, 30, -16);
+    this.hover = new THREE.Vector3(-22, 9.6, 0); this.start = new THREE.Vector3(-88, 30, -16);
     this.state = 'approach'; this.t = 0; this.dur = quick ? 3.2 : 8; this.door = 0; this.doorT = 0; this.rope = 0; this.ropeT = 0; this.gone = false;
     this.vel = new THREE.Vector3(); this.yawV = 0; this.prog = 0;
     g.position.copy(this.start); this.update(0);

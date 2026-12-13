@@ -10,7 +10,8 @@ export const ui = {
     this.el = { hp: $('hpbar').firstElementChild, obj: $('obj'), foes: $('foes'), banner: $('banner'), action: $('action'), br: $('br'), ammo: $('ammo'), nade: $('nade'), reload: $('reload'), reticle: $('reticle'), cover: $('coverbtn'), hold: $('holdring'), vig: $('vig'), calls: $('callouts'), hint: $('hint') };
     this.el.action.addEventListener('click', () => { const cb = this.actionCb; if (!cb) return; this.clearAction(); audio.click(); cb(); });
     this.el.reload.addEventListener('click', () => G.player?.reload());
-    this.el.cover.addEventListener('click', () => G.player?.toggleCover());
+    this.el.cover.addEventListener('click', () => { const P = G.player; if (P && P.slot) P.toggleCover(); });
+    this.el.toast = $('toast');
     this.el.nade.addEventListener('click', () => { if (G.player && G.player.grenades > 0 && G.player.control) { G.nadeMode = !G.nadeMode; audio.click(); } });
     for (let i = 0; i < 4; i++) { const d = document.createElement('div'); d.className = 'callout'; this.el.calls.appendChild(d); this.callouts.push({ d, t: 0, ch: null }); }
   },
@@ -18,6 +19,7 @@ export const ui = {
     const h = this.el.hold; h.style.animation = 'none'; h.style.display = 'none'; if (x === undefined) return;
     h.style.left = x + 'px'; h.style.top = y + 'px'; h.style.display = 'block'; void h.offsetWidth; h.style.animation = `holdfill ${ms}ms linear forwards`;
   },
+  toast(text, dur = 1.8) { const t = this.el.toast; t.textContent = text; t.style.opacity = 1; this.toastT = dur; },
   setAction(text, cb) { this.actionCb = cb; this.el.action.textContent = text; this.el.action.style.display = 'block'; },
   clearAction() { this.actionCb = null; this.el.action.style.display = 'none'; },
   banner(title, sub = '', dur = 2.6) { const b = this.el.banner; b.children[0].textContent = title; b.children[1].textContent = sub; b.classList.add('on'); this.bannerT = dur; },
@@ -36,9 +38,10 @@ export const ui = {
     const P = G.player, e = this.el; if (!P) return;
     e.hp.style.width = P.hp + '%'; e.hp.style.background = P.hp < 40 ? '#ff5a3a' : '#35d6ff';
     if (P.sinceHit > 1 && !P.dead) e.vig.style.opacity = P.hp < 40 ? 0.4 : 0;
-    const am = P.reloadT > 0 ? '--' : P.ammo; if (am !== this._am) { this._am = am; e.ammo.firstElementChild.textContent = am; e.ammo.classList.toggle('low', P.ammo <= 8); }
+    const am = P.reloadT > 0 ? '--' : P.ammo; if (am !== this._am) { this._am = am; e.ammo.firstElementChild.textContent = am; e.ammo.classList.toggle('low', P.ammo <= 10); }
     if (P.grenades !== this._gr) { this._gr = P.grenades; e.nade.lastElementChild.textContent = P.grenades; }
-    const cv = P.slot ? 'Leave cover' : 'Take cover'; if (cv !== this._cv) { this._cv = cv; e.cover.textContent = cv; e.cover.classList.toggle('lock', !!P.slot); }
+    const cv = !!P.slot && !P.dead; if (cv !== this._cv) { this._cv = cv; e.cover.style.display = cv ? 'block' : 'none'; }
+    if (this.toastT > 0) { this.toastT -= rdt; if (this.toastT <= 0) e.toast.style.opacity = 0; }
     e.nade.classList.toggle('armed', !!G.nadeMode); e.reload.classList.toggle('armed', P.reloadT > 0);
     const n = G.enemies.filter((x) => !x.dead).length; if (n !== this._n) { this._n = n; e.foes.innerHTML = n ? `Hostiles <b>${n}</b>` : ''; }
     if (this.bannerT > 0) { this.bannerT -= rdt; if (this.bannerT <= 0) e.banner.classList.remove('on'); }
