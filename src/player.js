@@ -41,7 +41,7 @@ export class Player {
     this.marker.position.set(best.pos.x, 0.05, best.pos.z); this.marker.visible = true; this.marker.scale.set(1.2, 1, 1.2); this.marker.material.color.setHex(0x35d6ff);
     audio.click();
   }
-  orderFire(target) { if (!this.control || this.dead) return; this.target = target; this.burstLeft = 3; this.fireHeld = true; if (this.ammo <= 0 && this.reloadT <= 0) this.reload(); }
+  orderFire(target, hold = true) { if (!this.control || this.dead) return; this.target = target; this.burstLeft = 3; this.fireHeld = hold; if (this.ammo <= 0 && this.reloadT <= 0) this.reload(); }
   releaseFire() { this.fireHeld = false; }
   reload() { if (this.reloadT > 0 || this.ammo === this.mag || this.dead) return; this.reloadT = 1.35; audio.reload(); }
   grenade(point) {

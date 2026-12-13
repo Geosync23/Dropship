@@ -111,36 +111,67 @@ function updateCamera(rdt) {
 const pointers = new Map(), rc = new THREE.Raycaster(), ndc = new THREE.Vector2(), o2 = {};
 const PICK = groups(0xffff, GROUP.WORLD | GROUP.CHUNK);
 function groundPoint(out) { const r = rc.ray; if (r.direction.y > -0.01) return null; const t = -r.origin.y / r.direction.y; return out.copy(r.origin).addScaledVector(r.direction, t); }
-function pick(x, y) {
-  const P = G.player; if (!P || !P.control || P.dead) return null;
-  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); rc.setFromCamera(ndc, camera);
-  if (G.nadeMode) { G.nadeMode = false; const gp = groundPoint(_d); if (gp) P.grenade(gp); return null; }
-  let best = null, bd = Math.max(44, Math.min(innerWidth, innerHeight) * 0.085);
+function setRay(x, y) { ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); rc.setFromCamera(ndc, camera); }
+// hostile or barrel near the touch point
+function findTarget(x, y, radius) {
+  let best = null, bd = radius;
   for (const e of G.enemies) {
     if (e.dead || !e.ch.root.visible) continue;
     for (const p of [e.ch.chest(_a), e.ch.head(_b)]) { ui.project(p, o2); const d = Math.hypot(o2.x - x, o2.y - y); if (d < bd) { bd = d; best = e; } }
   }
-  if (best) { const e = best; P.orderFire({ alive: () => !e.dead, aimPoint: (out, from) => smartAim(from, e.ch, out) }); return 'fire'; }
+  if (best) { const e = best; return { alive: () => !e.dead, aimPoint: (out, from) => smartAim(from, e.ch, out) }; }
   for (const p of G.props.list) {
     if (p.gone || !p.explosive) continue; ui.project(p.mesh.position, o2);
-    if (Math.hypot(o2.x - x, o2.y - y) < 30) { P.orderFire({ alive: () => !p.gone, aimPoint: (out) => out.copy(p.mesh.position) }); return 'fire'; }
+    if (Math.hypot(o2.x - x, o2.y - y) < 30) return { alive: () => !p.gone, aimPoint: (out) => out.copy(p.mesh.position) };
   }
+  return null;
+}
+// deliberate relocation: cover under the finger, else the ground point
+function moveTo(x, y) {
+  const P = G.player; setRay(x, y);
   const hit = raycast(rc.ray.origin, rc.ray.direction, 200, PICK);
-  if (hit && hit.info.type === 'chunk' && hit.info.chunk.cover && !hit.info.chunk.cover.dead) { P.orderCover(hit.info.chunk.cover, hit.point); return 'cover'; }
-  const gp = groundPoint(_d); if (!gp) return null;
+  if (hit && hit.info.type === 'chunk' && hit.info.chunk.cover && !hit.info.chunk.cover.dead) { P.orderCover(hit.info.chunk.cover, hit.point); return; }
+  const gp = groundPoint(_d); if (!gp) return;
   gp.x = clamp(gp.x, ARENA.minX + 0.4, ARENA.maxX - 0.4); gp.z = clamp(gp.z, ARENA.minZ + 0.4, ARENA.maxZ - 0.4);
-  // tapping the ground right beside cover snaps into it
-  for (const s of G.slots) if (!s.dead && s.cover.chunks.length && Math.hypot(s.pos.x - gp.x, s.pos.z - gp.z) < 0.75) { P.orderCover(s.cover, gp); return 'cover'; }
-  P.orderMove(gp); return 'move';
+  for (const s of G.slots) if (!s.dead && s.cover.chunks.length && Math.hypot(s.pos.x - gp.x, s.pos.z - gp.z) < 0.75) { P.orderCover(s.cover, gp); return; }
+  P.orderMove(gp);
+}
+// locked in cover, a missed tap shoots where you tapped instead of walking there
+function freeFire(x, y) {
+  const P = G.player; setRay(x, y);
+  const hit = raycast(rc.ray.origin, rc.ray.direction, 200, PICK); let pt = hit ? hit.point.clone() : null;
+  if (!pt) { const gp = groundPoint(_d); if (!gp) return; pt = gp.clone(); }
+  if (pt.y < 0.4) pt.y = 0.4;
+  if (Math.hypot(pt.x - P.ch.pos.x, pt.z - P.ch.pos.z) < 1.8) return;
+  const until = G.time + 0.9; P.orderFire({ alive: () => G.time < until, aimPoint: (out) => out.copy(pt) }, false);
+}
+const locked = () => { const P = G.player; return P.slot != null; };
+function down(e) {
+  const P = G.player; if (!P || !P.control || P.dead) return null;
+  const x = e.clientX, y = e.clientY, base = Math.max(44, Math.min(innerWidth, innerHeight) * 0.085);
+  if (G.nadeMode) { G.nadeMode = false; setRay(x, y); const gp = groundPoint(_d); if (gp) P.grenade(gp); return null; }
+  const t = findTarget(x, y, locked() ? base * 1.9 : base);
+  if (t) { P.orderFire(t); return { mode: 'fire' }; }
+  if (!locked()) { moveTo(x, y); return { mode: 'move', t: 0 }; }
+  // in cover: tap = shoot there, press-and-hold or drag = relocate
+  const p = { mode: 'pending', x, y, t: 0 };
+  p.timer = setTimeout(() => { if (p.mode === 'pending') { p.mode = 'move'; moveTo(p.x, p.y); vibrate(15); } }, 280);
+  return p;
 }
 function bindInput() {
-  canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.init(); const m = pick(e.clientX, e.clientY); pointers.set(e.pointerId, { mode: m, t: 0 }); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } });
+  canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.init(); const p = down(e); if (p) pointers.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } });
   canvas.addEventListener('pointermove', (e) => {
-    const p = pointers.get(e.pointerId); if (!p || p.mode !== 'move') return; const now = performance.now(); if (now - p.t < 90) return; p.t = now;
-    ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); rc.setFromCamera(ndc, camera); const gp = groundPoint(_d); if (!gp) return;
+    const p = pointers.get(e.pointerId); if (!p) return;
+    if (p.mode === 'pending') { if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 26) { clearTimeout(p.timer); p.mode = 'move'; } else return; }
+    if (p.mode !== 'move') return; const now = performance.now(); if (now - p.t < 90) return; p.t = now;
+    setRay(e.clientX, e.clientY); const gp = groundPoint(_d); if (!gp) return;
     gp.x = clamp(gp.x, ARENA.minX + 0.4, ARENA.maxX - 0.4); gp.z = clamp(gp.z, ARENA.minZ + 0.4, ARENA.maxZ - 0.4); G.player.orderMove(gp);
   });
-  const up = (e) => { const p = pointers.get(e.pointerId); if (p && p.mode === 'fire') G.player?.releaseFire(); pointers.delete(e.pointerId); };
+  const up = (e) => {
+    const p = pointers.get(e.pointerId); pointers.delete(e.pointerId); if (!p) return;
+    if (p.mode === 'fire') G.player?.releaseFire();
+    if (p.mode === 'pending') { clearTimeout(p.timer); if (e.type === 'pointerup') freeFire(p.x, p.y); }
+  };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('keydown', (e) => { if (e.key === 'r') G.player?.reload(); if (e.key === 'g') { G.nadeMode = true; } });
