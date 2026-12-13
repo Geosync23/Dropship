@@ -13,7 +13,7 @@ npm run build    # -> dist/index.html
 - **Tap cover** – run to it and lock in (auto-crouch; the game picks the side that shields you from the most hostiles, biased to where you tapped)
 - **Tap a hostile** – pop out and fire a burst · **hold** for full auto · tap red barrels to shoot them
 - **Tap / drag on the ground** – move in the open
-- **While locked in cover** – every tap shoots (snaps to the nearest hostile, otherwise fires at the tapped spot); **press and hold** (or drag) on ground or another cover piece to relocate
+- **While locked in cover** – every tap shoots (snaps to the nearest hostile, otherwise fires at the tapped spot); **long-press** (~0.5 s, a ring fills) on ground or another cover piece to relocate, or use the **Leave cover / Take cover** button
 - **Frag** then tap the ground – throw a grenade · **Reload** – reload early
 - Intro: Open bay doors → Deploy ropes → Descend
 

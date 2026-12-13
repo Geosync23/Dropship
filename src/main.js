@@ -145,6 +145,7 @@ function freeFire(x, y) {
   if (Math.hypot(pt.x - P.ch.pos.x, pt.z - P.ch.pos.z) < 1.8) return;
   const until = G.time + 0.9; P.orderFire({ alive: () => G.time < until, aimPoint: (out) => out.copy(pt) }, false);
 }
+const HOLD_MS = 550;
 const locked = () => { const P = G.player; return P.slot != null; };
 function down(e) {
   const P = G.player; if (!P || !P.control || P.dead) return null;
@@ -155,14 +156,15 @@ function down(e) {
   if (!locked()) { moveTo(x, y); return { mode: 'move', t: 0 }; }
   // in cover: tap = shoot there, press-and-hold or drag = relocate
   const p = { mode: 'pending', x, y, t: 0 };
-  p.timer = setTimeout(() => { if (p.mode === 'pending') { p.mode = 'move'; moveTo(p.x, p.y); vibrate(15); } }, 280);
+  ui.holdRing(x, y, HOLD_MS);
+  p.timer = setTimeout(() => { if (p.mode === 'pending') { p.mode = 'moved'; ui.holdRing(); moveTo(p.x, p.y); vibrate(20); audio.click(); } }, HOLD_MS);
   return p;
 }
 function bindInput() {
   canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.init(); const p = down(e); if (p) pointers.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } });
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId); if (!p) return;
-    if (p.mode === 'pending') { if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 26) { clearTimeout(p.timer); p.mode = 'move'; } else return; }
+    if (p.mode === 'pending') { if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 30) { clearTimeout(p.timer); ui.holdRing(); p.mode = 'cancelled'; } return; } // sliding off cancels; it never drags you out of cover
     if (p.mode !== 'move') return; const now = performance.now(); if (now - p.t < 90) return; p.t = now;
     setRay(e.clientX, e.clientY); const gp = groundPoint(_d); if (!gp) return;
     gp.x = clamp(gp.x, ARENA.minX + 0.4, ARENA.maxX - 0.4); gp.z = clamp(gp.z, ARENA.minZ + 0.4, ARENA.maxZ - 0.4); G.player.orderMove(gp);
@@ -170,7 +172,7 @@ function bindInput() {
   const up = (e) => {
     const p = pointers.get(e.pointerId); pointers.delete(e.pointerId); if (!p) return;
     if (p.mode === 'fire') G.player?.releaseFire();
-    if (p.mode === 'pending') { clearTimeout(p.timer); if (e.type === 'pointerup') freeFire(p.x, p.y); }
+    if (p.mode === 'pending') { clearTimeout(p.timer); ui.holdRing(); if (e.type === 'pointerup') freeFire(p.x, p.y); }
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());

@@ -7,11 +7,16 @@ const _v = new THREE.Vector3();
 export const ui = {
   callouts: [], actionCb: null, bannerT: 0, lastCall: 0,
   init() {
-    this.el = { hp: $('hpbar').firstElementChild, obj: $('obj'), foes: $('foes'), banner: $('banner'), action: $('action'), br: $('br'), ammo: $('ammo'), nade: $('nade'), reload: $('reload'), reticle: $('reticle'), vig: $('vig'), calls: $('callouts'), hint: $('hint') };
+    this.el = { hp: $('hpbar').firstElementChild, obj: $('obj'), foes: $('foes'), banner: $('banner'), action: $('action'), br: $('br'), ammo: $('ammo'), nade: $('nade'), reload: $('reload'), reticle: $('reticle'), cover: $('coverbtn'), hold: $('holdring'), vig: $('vig'), calls: $('callouts'), hint: $('hint') };
     this.el.action.addEventListener('click', () => { const cb = this.actionCb; if (!cb) return; this.clearAction(); audio.click(); cb(); });
     this.el.reload.addEventListener('click', () => G.player?.reload());
+    this.el.cover.addEventListener('click', () => G.player?.toggleCover());
     this.el.nade.addEventListener('click', () => { if (G.player && G.player.grenades > 0 && G.player.control) { G.nadeMode = !G.nadeMode; audio.click(); } });
     for (let i = 0; i < 4; i++) { const d = document.createElement('div'); d.className = 'callout'; this.el.calls.appendChild(d); this.callouts.push({ d, t: 0, ch: null }); }
+  },
+  holdRing(x, y, ms) {
+    const h = this.el.hold; h.style.animation = 'none'; h.style.display = 'none'; if (x === undefined) return;
+    h.style.left = x + 'px'; h.style.top = y + 'px'; h.style.display = 'block'; void h.offsetWidth; h.style.animation = `holdfill ${ms}ms linear forwards`;
   },
   setAction(text, cb) { this.actionCb = cb; this.el.action.textContent = text; this.el.action.style.display = 'block'; },
   clearAction() { this.actionCb = null; this.el.action.style.display = 'none'; },
@@ -33,6 +38,7 @@ export const ui = {
     if (P.sinceHit > 1 && !P.dead) e.vig.style.opacity = P.hp < 40 ? 0.4 : 0;
     const am = P.reloadT > 0 ? '--' : P.ammo; if (am !== this._am) { this._am = am; e.ammo.firstElementChild.textContent = am; e.ammo.classList.toggle('low', P.ammo <= 8); }
     if (P.grenades !== this._gr) { this._gr = P.grenades; e.nade.lastElementChild.textContent = P.grenades; }
+    const cv = P.slot ? 'Leave cover' : 'Take cover'; if (cv !== this._cv) { this._cv = cv; e.cover.textContent = cv; e.cover.classList.toggle('lock', !!P.slot); }
     e.nade.classList.toggle('armed', !!G.nadeMode); e.reload.classList.toggle('armed', P.reloadT > 0);
     const n = G.enemies.filter((x) => !x.dead).length; if (n !== this._n) { this._n = n; e.foes.innerHTML = n ? `Hostiles <b>${n}</b>` : ''; }
     if (this.bannerT > 0) { this.bannerT -= rdt; if (this.bannerT <= 0) e.banner.classList.remove('on'); }

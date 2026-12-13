@@ -41,6 +41,13 @@ export class Player {
     this.marker.position.set(best.pos.x, 0.05, best.pos.z); this.marker.visible = true; this.marker.scale.set(1.2, 1, 1.2); this.marker.material.color.setHex(0x35d6ff);
     audio.click();
   }
+  toggleCover() {
+    if (!this.control || this.dead) return;
+    if (this.slot) { this.leaveSlot(); this.ch.setPath([]); this.marker.visible = false; audio.click(); return; }
+    let best = null, bd = 1e9;
+    for (const c of G.covers) { if (c.dead || !c.chunks.length) continue; for (const s of c.slots) { if (s.dead || s.occupant) continue; const d = s.pos.distanceTo(this.ch.pos); if (d < bd) { bd = d; best = c; } } }
+    if (best) this.orderCover(best, this.ch.pos);
+  }
   orderFire(target, hold = true) { if (!this.control || this.dead) return; this.target = target; this.burstLeft = 3; this.fireHeld = hold; if (this.ammo <= 0 && this.reloadT <= 0) this.reload(); }
   releaseFire() { this.fireHeld = false; }
   reload() { if (this.reloadT > 0 || this.ammo === this.mag || this.dead) return; this.reloadT = 1.35; audio.reload(); }

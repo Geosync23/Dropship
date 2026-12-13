@@ -37,6 +37,9 @@
   #reticle::after { top: 50%; left: -9px; right: -9px; height: 2px; margin-top: -1px; clip-path: polygon(0 0,22% 0,22% 100%,0 100%,0 0,78% 0,100% 0,100% 100%,78% 100%,78% 0); }
   #reticle.hit { transform: scale(1.35); border-color: #fff; }
   #reticle.head { transform: scale(1.7); border-color: #ffd040; }
+  #hud .btn.lock { border-color: #35d6ff; color: #35d6ff; }
+  #holdring { position: absolute; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; border: 3px solid rgba(255,255,255,.35); display: none; }
+  @keyframes holdfill { from { transform: scale(.25); border-color: rgba(255,255,255,.3); } to { transform: scale(1); border-color: #35d6ff; box-shadow: 0 0 14px #35d6ff; } }
   #vig { position: absolute; inset: 0; box-shadow: inset 0 0 120px 30px rgba(200,20,10,.85); opacity: 0; transition: opacity .5s; }
   .callout { position: absolute; transform: translate(-50%, -100%); padding: 2px 7px; font-size: 11px; font-weight: bold; background: rgba(120,20,12,.85); border-left: 3px solid #ff5a3a; white-space: nowrap; opacity: 0; transition: opacity .2s; }
   #hint { position: absolute; left: 12px; bottom: 14px; font-size: 11px; line-height: 1.7; opacity: .75; text-shadow: 0 1px 3px #000; max-width: 46vw; display: none; }
@@ -55,13 +58,14 @@
   <div id="top"><div id="hpwrap">Vitals<div id="hpbar"><i></i></div></div><div id="obj"></div><div id="foes"></div></div>
   <div id="banner"><h2></h2><p></p></div>
   <div id="reticle"></div>
+  <div id="holdring"></div>
   <div id="callouts"></div>
   <div id="vig"></div>
-  <div id="hint">Tap cover &rarr; lock in<br>Tap hostile &rarr; fire &middot; hold for full auto<br>In cover: tap = shoot &middot; press &amp; hold = move</div>
+  <div id="hint">Tap cover &rarr; lock in<br>Tap hostile &rarr; fire &middot; hold for full auto<br>In cover: tap = shoot &middot; long-hold or Leave Cover = move</div>
   <button id="action"></button>
-  <div id="br"><div id="ammo"><b>30</b> / 30</div><button class="btn" id="reload">Reload</button><button class="btn" id="nade">Frag <b>3</b></button></div>
+  <div id="br"><div id="ammo"><b>30</b> / 30</div><button class="btn" id="coverbtn">Take cover</button><button class="btn" id="reload">Reload</button><button class="btn" id="nade">Frag <b>3</b></button></div>
 </div>
-<div class="overlay" id="start"><h1>DROP<span>SHIP</span></h1><p>Combat prototype &middot; cover, physics, destruction<br>Tap cover to lock in &middot; tap hostiles to fire &middot; hold for full auto<br>Locked in cover, taps only shoot &middot; press and hold to relocate</p><button class="go" id="go">Deploy</button><p id="loading">Spinning up&hellip;</p></div>
+<div class="overlay" id="start"><h1>DROP<span>SHIP</span></h1><p>Combat prototype &middot; cover, physics, destruction<br>Tap cover to lock in &middot; tap hostiles to fire &middot; hold for full auto<br>Locked in cover, taps only shoot &middot; long-hold or Leave Cover to relocate</p><button class="go" id="go">Deploy</button><p id="loading">Spinning up&hellip;</p></div>
 <div class="overlay" id="end"><h1 id="endT"></h1><p id="endP"></p><button class="go" id="again">Redeploy</button></div>
 <div id="err"></div>
 <script type="module" src="/src/main.js"></script>
