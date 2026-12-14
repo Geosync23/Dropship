@@ -6,10 +6,10 @@ import { buildCover, buildWall, makeSlots, disposeCover } from './cover.js';
 // One-floor compound, west to east. Yard | A loading bay | B storage hall | C records office (objective) | D garage | rear yard.
 export const ZW = 10.5;
 export const ROOMS = [
-  { name: 'Loading bay', x0: -12, x1: 10, door: [2.5, 6.5], posts: [[5, -3], [7.5, 3], [8.4, -6.5]] },
-  { name: 'Storage hall', x0: 10, x1: 30, door: [-6.5, -2.5], posts: [[21.5, -3], [25, 3], [27, -6.5], [28, 6]] },
+  { name: 'Loading bay', x0: -12, x1: 10, door: [2.5, 6.5], posts: [[5, -3], [7.5, 3], [8.4, -6.5]], fodder: [[6.5, 7]] },
+  { name: 'Storage hall', x0: 10, x1: 30, door: [-6.5, -2.5], posts: [[21.5, -3], [25, 3], [27, -6.5], [28, 6]], fodder: [[23, 8], [26, -1]] },
   { name: 'Records office', x0: 30, x1: 42, door: [-2, 2], posts: [] },
-  { name: 'Garage', x0: 42, x1: 60, door: [-2.6, 2.6], posts: [[52, -2], [54.5, 2.5], [56, -6.5], [57.5, 5.5], [58.2, -1]] },
+  { name: 'Garage', x0: 42, x1: 60, door: [-2.6, 2.6], posts: [[52, -2], [54.5, 2.5], [56, -6.5], [57.5, 5.5], [58.2, -1]], fodder: [[53, 8], [57, -4]] },
 ];
 const T = {};
 const BOX = new THREE.BoxGeometry(1, 1, 1);

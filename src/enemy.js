@@ -16,7 +16,7 @@ const _Z = new THREE.Vector3(0, 0, 1);
 export class Enemy {
   constructor(spawn, exit, delay, role) {
     this.ch = new Character('enemy'); this.ch.owner = this; this.ch.pos.copy(spawn); this.ch.root.visible = false; this.ch.yaw = Math.PI / 2;
-    this.hp = 100; this.dead = false; this.state = 'wait'; this.t = delay; this.exit = exit; this.role = role;
+    this.hp = role === 'fodder' ? 55 : 100; this.dead = false; this.state = 'wait'; this.t = delay; this.exit = exit; this.role = role;
     this.slot = null; this.suppress = 0; this.evalT = rand(1, 2); this.timer = 0; this.idealRange = rand(12, 17);
     this.peekOff = new THREE.Vector3(); this.peek = false; this.aimP = new THREE.Vector3(); this.burst = 0; this.fireCd = 0; this.order = null; this.blocked = 0;
     this.laser = new THREE.Mesh(laserGeo, new THREE.MeshBasicMaterial({ color: 0xff2010, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
@@ -24,8 +24,18 @@ export class Enemy {
     this.ring = makeRing(0xff3b22, 1.0); this.ring.material.opacity = 0.3; this.ring.visible = false; G.scene.add(this.ring);
   }
   releaseSlot() { if (this.slot && this.slot.occupant === this) this.slot.occupant = null; this.slot = null; }
-  toCover(t) { this.state = 'cover'; this.timer = t ?? rand(2.2, 4.2); this.peek = false; this.ch.aimAt = null; this.laser.visible = false; G.director.release(this); }
+  toCover(t) { this.state = 'cover'; this.timer = this.role === 'fodder' ? rand(0.3, 0.9) : (t ?? rand(2.2, 4.2)); this.peek = false; this.ch.aimAt = null; this.laser.visible = false; G.director.release(this); }
+  // fodder: no cover discipline. Picks a random spot in the open in front of the player and runs to it.
+  roam() {
+    const I = intel().pos, lo = Math.max(this.x0 + 2, I.x + 5), hi = this.x1 - 1.5; let pos = null;
+    this.home ??= this.ch.pos.clone(); const H = this.home; // before contact he just ambles around his post
+    for (let i = 0; i < 10 && !pos; i++) { const x = G.alert ? lo + Math.random() * Math.max(1, hi - lo) : clamp(H.x + rand(-3.5, 3.5), this.x0 + 1.5, hi), z = G.alert ? rand(-8.5, 8.5) : clamp(H.z + rand(-3.5, 3.5), -8.5, 8.5); if (!G.nav.blocked(x, z)) pos = new THREE.Vector3(x, 0, z); }
+    if (!pos) pos = this.ch.pos.clone();
+    this.releaseSlot(); this.slot = { pos, normal: new THREE.Vector3(-1, 0, 0), cover: null, pseudo: true, occupant: this };
+    this.ch.setPath(G.nav.findPath(this.ch.pos, pos)); this.state = 'move'; this.ch.crouch = false; this.peek = false; this.ch.aimAt = null; this.laser.visible = false; G.director.release(this); return this.slot;
+  }
   pickSlot(force, shuffle) {
+    if (this.role === 'fodder') return this.roam();
     const P = intel().pos, me = this.ch.pos; let best = null, bs = -1e9;
     _a.set(P.x, 1.5, P.z);
     if (!G.alert) { // not in contact yet: settle behind the nearest thing that shields them from the loading door
@@ -53,7 +63,7 @@ export class Enemy {
     return best;
   }
   slotGood() {
-    const s = this.slot; if (!s || s.dead) return false;
+    const s = this.slot; if (!s || s.dead) return false; if (this.role === 'fodder') return true;
     if (s.pseudo) return this.reevalT > 0;
     const P = intel().pos; if (Math.hypot(P.x - s.pos.x, P.z - s.pos.z) < 4) return false;
     _a.set(P.x, 1.5, P.z); _b.set(s.pos.x, 0.55, s.pos.z); return !losClear(_a, _b);
@@ -71,9 +81,9 @@ export class Enemy {
   shoot() {
     const ch = this.ch, P = G.player; ch.eye(_a); _a.y = 1.5;
     aimPt(this.aimP); _d.subVectors(this.aimP, _a).normalize();
-    const sp = 0.055; _d.x += rand(-sp, sp); _d.y += rand(-sp, sp) * 0.7; _d.z += rand(-sp, sp); _d.normalize();
+    const sp = this.role === 'fodder' ? 0.12 : 0.055; _d.x += rand(-sp, sp); _d.y += rand(-sp, sp) * 0.7; _d.z += rand(-sp, sp); _d.normalize();
     ch.getMuzzle(_m);
-    const hit = fireBullet({ origin: _a, dir: _d, team: 'enemy', dmg: 6, chunkDmg: 20, muzzle: _m });
+    const hit = fireBullet({ origin: _a, dir: _d, team: 'enemy', dmg: this.role === 'fodder' ? 4 : 6, chunkDmg: 20, muzzle: _m });
     if (hit && hit.t < 2.2 && hit.info.type !== 'char') this.blocked++;
     G.fx.muzzle(_m, _d, 0.8); audio.shot(false); ch.kick = 1;
   }
@@ -85,11 +95,17 @@ export class Enemy {
       case 'wait': this.t -= dt; if (this.t <= 0) { this.state = 'exit'; ch.root.visible = true; ch.setPath([this.exit]); } break;
       case 'exit': if (ch.followPath(dt, 4.2)) this.pickSlot(); break;
       case 'move':
-        if (ch.followPath(dt, 4.3)) { this.state = 'cover'; this.timer = rand(0.4, 1.3); this.reevalT = 4; ch.faceDir = this.slot.normal; }
+        if (ch.followPath(dt, this.role === 'fodder' ? (G.alert ? 5.3 : 1.7) : 4.3)) { this.state = 'cover'; this.timer = rand(0.4, 1.3); this.reevalT = 4; ch.faceDir = this.slot.normal; }
         else if (this.slot.dead || (this.slot.occupant !== this)) this.pickSlot();
         break;
       case 'cover': {
         ch.crouch = !this.slot.pseudo && G.alert; this.peek = false;
+        if (this.role === 'fodder' && !P.dead) { // wander before contact; after it, mostly run about and blaze away from the open
+          this.timer -= dt; if (this.timer > 0) break;
+          if (!G.alert) { this.timer = rand(2, 5); if (Math.random() < 0.6) this.roam(); break; }
+          if (Math.random() < 0.55 || G.time - intel().t > 8) { this.timer = rand(0.4, 1.0); this.roam(); break; }
+          this.state = 'aim'; this.t = rand(0.3, 0.55); this.burst = 3 + ((Math.random() * 3) | 0); this.peek = false; this.peekOff.set(0, 0, 0); aimPt(this.aimP); this.timer = rand(0.4, 1.0); break;
+        }
         if (P.dead || !G.alert) break;
         this.timer -= dt * (this.suppress > 0.6 ? 0.15 : 1);
         this.evalT -= dt;

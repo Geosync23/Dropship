@@ -80,6 +80,14 @@ export class Player {
     for (const [ox, oy, oz] of [[0, 0, 0], [0, -0.15, 0], [lx, 0, lz], [-lx, 0, -lz]]) { _o.set(x + ox, h + oy, z + oz); if (raycast(_o, _d, reach, MASK_SOLID)) return false; }
     return true;
   }
+  // Every place he could fire from at this cover: where he is now, over the top (normal and stretched), and swung out at either edge.
+  origins() {
+    const ch = this.ch, out = [[ch.pos.x, this.inCover ? this.peekH : 1.55, ch.pos.z]], s = this.slot; if (!this.inCover || !s) return out;
+    const px = s.pos.x, pz = s.pos.z; out.push([px, 1.5, pz], [px, 1.72, pz]); if (!s.cover?.fp) return out;
+    const fp = s.cover.fp, alongX = Math.abs(s.normal.z) > 0.5, pos = alongX ? px : pz;
+    for (const e of [(alongX ? fp.minX : fp.minZ) - 0.5, (alongX ? fp.maxX : fp.maxZ) + 0.5]) { const d = e - pos; if (Math.abs(d) > 3.4) continue; const x = px + (alongX ? d : 0), z = pz + (alongX ? 0 : d); if (!G.nav.blocked(x, z)) out.push([x, 1.5, z]); }
+    return out;
+  }
   // Work out how to get the muzzle clear: over the top if the cover is low enough (stretching up if needed),
   // otherwise slide to the nearer edge and swing out. Returns false when there is no clean shot from this cover.
   solvePeek(aim) {

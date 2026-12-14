@@ -52,7 +52,7 @@ function newGame(quick, startAt) {
   Object.assign(S, { phase: 'intro', step: 0, t: 0, endT: -1, quick, stopT: 0, slowT: 0, room: 0, roomLive: false, nextT: 0, obj: null, objAction: null, hasAsset: false, cs: 0, ct: 0, tv: 0, boardAsk: false, fading: false, dog: null, truck: null, dist: 0, camRot: 0, camRotCur: 0 });
   if (!startAt) S.t0 = performance.now();
   ui.combatHud(false); ui.clearAction(); $('end').style.display = 'none';
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer, raycast, losClear };
   if (startAt === 'chase') { startChase(); return; }
   if (startAt && startAt.startsWith('room')) { startAtRoom(+startAt.slice(4)); ui.combatHud(true); focus.copy(G.player.ch.pos); return; }
   buildRoom(0); spawnRoomEnemies(0);
@@ -60,7 +60,7 @@ function newGame(quick, startAt) {
   ui.objective('Insertion');
   if (!quick) ui.banner('SECTOR 9', 'Kessler freight compound · 17:42', 3.5);
   focus.set(-28, 6, 0);
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer, raycast, losClear };
 }
 
 function startChase() {
@@ -136,26 +136,34 @@ function pixelHit(x, y) { setRay(x, y); return raycast(rc.ray.origin, rc.ray.dir
 // muzzle rises onto them instead of pouring rounds into the cover in front.
 const _o = new THREE.Vector3(), _t = new THREE.Vector3(), _lo = new THREE.Vector3();
 const clearTo = (o, p) => losClear(o, p) && losClear(o, _lo.set(p.x, p.y - 0.11, p.z)); // must clear the cover's lip, not graze it
-function solveAim(raw, hitCh, out) {
+function solveAim(raw, hitCh, out, exact, hitCover) {
   const P = G.player; out.copy(raw); if (P.gunner) return out;
   const ox = P.ch.pos.x, oz = P.ch.pos.z, dx = raw.x - ox, dz = raw.z - oz, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len; _o.set(ox, P.inCover ? P.peekH : 1.55, oz);
-  let ch = hitCh && !hitCh.dead ? hitCh : null, bt = 1e9;
+  let ch = hitCh && !hitCh.dead ? hitCh : null, bt = 1e9, onLine = false;
   if (!ch) for (const e of G.enemies) { // first hostile on the bearing, from the trooper out to a couple of metres past the touch
     if (e.dead || !e.ch.root.visible) continue; const ex = e.ch.pos.x - ox, ez = e.ch.pos.z - oz, t = ex * ux + ez * uz; if (t < 1.6 || t > len + 2.2) continue;
-    if (Math.abs(ex * uz - ez * ux) < 0.36 && t < bt) { bt = t; ch = e.ch; } }
+    if (Math.abs(ex * uz - ez * ux) < 0.36 && t < bt) { bt = t; ch = e.ch; onLine = true; } }
+  // You touched a piece of cover a hostile is fighting from (its top or face, which from this camera rarely lines up with the man
+  // behind it): he is the target the moment he shows himself.
+  if (!ch && hitCover) { let bd = 2.2; for (const e of G.enemies) { if (e.dead || !e.ch.root.visible) continue; const d = Math.hypot(e.ch.pos.x - raw.x, e.ch.pos.z - raw.z); if (d < bd && (e.slot?.cover === hitCover || d < 1.2)) { bd = d; ch = e.ch; } } }
   if (!ch) return out;
-  if (hitCh && clearTo(_o, raw)) return out; // you touched a part of them he can already hit: leave it exactly there
-  const t = (ch.pos.x - ox) * ux + (ch.pos.z - oz) * uz, cx = (ox + ux * t) * 0.55 + ch.pos.x * 0.45, cz = (oz + uz * t) * 0.55 + ch.pos.z * 0.45, top = ch.head(_b).y + 0.05, mid = ch.chest(_c).y;
-  for (const y of [mid, mid + 0.18, top - 0.14, top - 0.04, mid - 0.25, 0.45]) { if (y > top || y < 0.2) continue; _t.set(cx, y, cz); if (clearTo(_o, _t)) return out.copy(_t); }
+  if (exact && clearTo(_o, raw)) return out; // you touched a part of them he can already hit: leave it exactly there
+  const t = (ch.pos.x - ox) * ux + (ch.pos.z - oz) * uz, k = onLine ? 0.55 : 0, cx = (ox + ux * t) * k + ch.pos.x * (1 - k), cz = (oz + uz * t) * k + ch.pos.z * (1 - k), top = ch.head(_b).y + 0.05, mid = ch.chest(_c).y;
+  // try from where he is, then from every other firing position this cover gives him (stretched over the top, swung out at an edge)
+  for (const [x, h, z] of P.origins()) { _o.set(x, h, z);
+    for (const y of [mid, mid + 0.18, top - 0.14, top - 0.04, mid - 0.25, 0.45]) { if (y > top || y < 0.2) continue; _t.set(cx, y, cz); if (clearTo(_o, _t)) return out.copy(_t); }
+    _t.set(ch.pos.x, top - 0.1, ch.pos.z); if (losClear(_o, _t)) return out.copy(_t); } // only the top of the head is showing: take it
   return out; // nothing of them is exposed: rounds go where you touched
 }
 function aimAt(x, y, retarget) {
   const P = G.player, hit = pixelHit(x, y); if (!hit) return;
   const raw = hit.point.clone(); if (raw.y < 0.05) raw.y = 0.05;
   if (Math.hypot(raw.x - P.ch.pos.x, raw.z - P.ch.pos.z) < 1.6) return;
-  const hitCh = hit.info.type === 'char' ? hit.info.ch : null; P.aimFinger = raw;
-  if (!S.tipPast && !P.gunner) { S.tipPast = true; ui.toast('TIP · Touch just PAST a hostile. The line of fire runs from your trooper through your finger, so your thumb stays clear and the shot still lands', 6); }
-  const until = G.time + 0.5; P.orderFire({ alive: () => P.fireHeld || G.time < until, aimPoint: (out) => solveAim(raw, hitCh, out) }, true, retarget);
+  let hitCh = hit.info.type === 'char' ? hit.info.ch : null; const exact = !!hitCh, hitCover = hit.info.type === 'chunk' ? hit.info.chunk.cover : null; P.aimFinger = raw;
+  if (!hitCh && !P.gunner) { let bd = 30; for (const e of G.enemies) { if (e.dead || !e.ch.root.visible) continue; for (const q of [e.ch.head(_a), e.ch.chest(_b)]) { ui.project(q, o2); const d = Math.hypot(o2.x - x, o2.y - y); if (d < bd) { bd = d; hitCh = e.ch; } } } } // finger on his silhouette counts as him
+  // the reminder is shown at most twice per session
+  if (!P.gunner && ((S.tipPast || 0) === 0 || (S.tipPast === 1 && performance.now() - S.tipT > 50000))) { S.tipPast = (S.tipPast || 0) + 1; S.tipT = performance.now(); ui.toast('TIP · Touch just PAST a hostile. The line of fire runs from your trooper through your finger, so your thumb stays clear and the shot still lands', 6); }
+  const until = G.time + 0.5; P.orderFire({ alive: () => P.fireHeld || G.time < until, aimPoint: (out) => solveAim(raw, hitCh, out, exact, hitCover) }, true, retarget);
 }
 function coverUnder(x, y) {
   setRay(x, y); const hit = raycast(rc.ray.origin, rc.ray.direction, 200, PICK);

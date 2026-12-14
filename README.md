@@ -58,6 +58,7 @@ so they animate and ragdoll, with hard kit mounted on the bones.
   deep and dent before they hole; pillars shed layers down to an indestructible rebar core
 - Characters are procedurally animated until killed, then become jointed rigid bodies inheriting their motion
 - Hostiles only know your last seen or heard position: walls and intact cover block their sight like they block bullets
+- Each combat room also has one or two reckless runners: they ignore cover, sprint between spots in the open and spray inaccurately
 - Chase vehicles have separate shootable tires, crew and hull; a wrecked vehicle becomes a free rigid body tumbling down the road
 
 ## Layout

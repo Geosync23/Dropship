@@ -18,7 +18,8 @@ export function setFreeWalk(on) { G.freeWalk = on; if (on && G.player.slot) { G.
 
 export function spawnRoomEnemies(i) {
   const r = ROOMS[i]; G.enemies = [];
-  for (const [ex, ez] of r.posts) { const pos = new THREE.Vector3(ex, 0, ez), e = new Enemy(pos, pos.clone(), 0, 'guard'); e.room = i; e.x0 = r.x0; e.x1 = r.x1; G.enemies.push(e); }
+  const mk = (ex, ez, role) => { const pos = new THREE.Vector3(ex, 0, ez), e = new Enemy(pos, pos.clone(), 0, role); e.room = i; e.x0 = r.x0; e.x1 = r.x1; G.enemies.push(e); };
+  for (const [ex, ez] of r.posts) mk(ex, ez, 'guard'); for (const [ex, ez] of r.fodder || []) mk(ex, ez, 'fodder'); // fodder: reckless, always on the move, goes down easily
   S.roomLive = r.posts.length > 0; G.alert = false; G.intel = { pos: new THREE.Vector3(r.x0 - 2, 0, 0), t: -99, known: false }; G.director.tokens.clear();
 }
 
