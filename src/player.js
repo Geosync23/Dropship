@@ -6,7 +6,7 @@ import { fireBullet, throwGrenade, vibrate } from './combat.js';
 import { audio } from './audio.js';
 import { makeRing } from './fx.js';
 
-const _o = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _m = new THREE.Vector3();
+const _Z = new THREE.Vector3(0, 0, 1), _o = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _m = new THREE.Vector3();
 
 export class Player {
   constructor() {
@@ -16,6 +16,8 @@ export class Player {
     this.reloadT = 0; this.peeking = false; this.peekHold = 0; this.peekOff = new THREE.Vector3(); this.aimP = new THREE.Vector3(); this.peekH = 1.5; this.peekOK = false; this.peekT = 0; this.lastAim = new THREE.Vector3();
     this.sinceHit = 10; this.sameSlotT = 0;
     this.wl = new THREE.SpotLight(0xdfeaff, 0, 16, 0.3, 0.6, 1.3); G.scene.add(this.wl, this.wl.target);
+    // line of fire, drawn from the muzzle to wherever the finger is while the trigger is held
+    this.line = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0x35d6ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); this.line.visible = false; this.line.frustumCulled = false; G.scene.add(this.line);
     this.ring = makeRing(0x35d6ff, 1.3); this.ring.material.opacity = 0.5; G.scene.add(this.ring);
     this.marker = makeRing(0xffffff, 0.9); this.marker.visible = false; G.scene.add(this.marker);
   }
@@ -84,7 +86,7 @@ export class Player {
     if (this.dead || G.godMode) return;
     this.hp -= dmg; this.sinceHit = 0; this.ch.hit(dir, 0.8); G.fx.blood(point, dir); audio.hurt(); G.ui.hurt(); G.fx.shake(0.3); vibrate(40);
     if (this.hp <= 0) {
-      this.hp = 0; this.dead = true; this.leaveSlot(); this.ring.visible = false; this.marker.visible = false;
+      this.hp = 0; this.dead = true; this.line.visible = false; this.leaveSlot(); this.ring.visible = false; this.marker.visible = false;
       const imp = opt.explosion ? null : { x: dir.x * 34, y: 6, z: dir.z * 34 };
       this.ch.ragdoll(imp, point, opt.vel); G.onPlayerDead();
     }
@@ -152,5 +154,7 @@ export class Player {
     // weapon light follows the muzzle; it comes up when the rifle does
     ch.getMuzzle(_m); this.wl.position.copy(_m); _b.set(Math.sin(ch.yaw), -0.04, Math.cos(ch.yaw)); if (ch.aimAt) _b.subVectors(ch.aimAt, _m).normalize();
     this.wl.target.position.copy(_m).addScaledVector(_b, 6); this.wl.intensity = damp(this.wl.intensity, ch.aimAt ? 34 : 10, 10, dt);
+    const show = this.fireHeld && this.aimFinger && this.inCover && this.peekOK && ch.aimT > 0.5; this.line.visible = !!show;
+    if (show) { _d.subVectors(this.aimFinger, _m); const L = _d.length(); _d.normalize(); this.line.position.copy(_m).addScaledVector(_d, L / 2); this.line.quaternion.setFromUnitVectors(_Z, _d); this.line.scale.set(0.025, 0.025, L); }
   }
 }

@@ -35,6 +35,8 @@ Dying restarts the room you fell in (or the chase).
 - **Double-tap a piece of cover**, then press **Move to cover** – the only way to move in a fight.
 - **Touch and hold (from cover)** – full-auto fire with no lock-on: rounds go to the exact 3D point under your finger.
   The trooper pops over low cover, or slides to the edge of tall cover, and never fires into his own.
+- **Aim past them** – the line of fire runs from the trooper through your finger. Touch the floor or wall beyond a hostile and, if
+  that line crosses them, the shot is placed on the part of them the trooper can see. Your thumb never has to cover the target.
 - **Free walk** (bottom right) – tap the ground to move, no shooting. Switches itself on in the objective room and off when you take cover.
 - **Rotate view** (top right) – 45° steps; walls between the camera and you are cut away.
 - **Frag** then tap the ground · **Reload**

@@ -144,6 +144,17 @@ function aimAt(x, y, retarget) {
       for (const y of [pt.y + 0.2, pt.y + 0.4, ch.chest(_c).y, pt.y + 0.6, top - 0.12, top]) { if (y <= pt.y || y > top) continue; _c.set(ch.pos.x * 0.5 + pt.x * 0.5, y, ch.pos.z * 0.5 + pt.z * 0.5); if (losClear(_a, _c)) { pt.copy(_c); break; } }
     }
   }
+  // Aiming past a hostile: you set the LINE of fire by touching anywhere beyond them. If that line (seen from above) crosses a
+  // hostile between the trooper and your finger, the shot is raised or lowered onto the part of them he can actually see.
+  // Bearing still has to be right: the line must pass within a body's width.
+  P.aimFinger = hit.point.clone();
+  if (hit.info.type !== 'char' && !P.gunner) {
+    const ox = P.ch.pos.x, oz = P.ch.pos.z, dx = pt.x - ox, dz = pt.z - oz, len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len; let best = null, bt = 1e9;
+    for (const e of G.enemies) { if (e.dead || !e.ch.root.visible) continue; const ex = e.ch.pos.x - ox, ez = e.ch.pos.z - oz, t = ex * ux + ez * uz; if (t < 1.6 || t > len + 0.4) continue; if (Math.abs(ex * uz - ez * ux) < 0.32 && t < bt) { bt = t; best = e; } }
+    if (best) { const ch = best.ch, lx = ox + ux * bt, lz = oz + uz * bt, cx = lx * 0.6 + ch.pos.x * 0.4, cz = lz * 0.6 + ch.pos.z * 0.4, top = ch.head(_b).y + 0.04, mid = ch.chest(_c).y; _a.set(ox, 1.6, oz);
+      for (const y of [mid, top - 0.1, mid + 0.2, mid - 0.25, 0.45]) { if (y > top) continue; _c.set(cx, y, cz); if (losClear(_a, _c)) { pt.copy(_c); break; } } }
+  }
+  if (!S.tipPast && !P.gunner) { S.tipPast = true; ui.toast('TIP · Touch just PAST a hostile. The line of fire runs from your trooper through your finger, so your thumb stays clear and the shot still lands', 6); }
   const until = G.time + 0.5; P.orderFire({ alive: () => P.fireHeld || G.time < until, aimPoint: (out) => out.copy(pt) }, true, retarget);
 }
 function coverUnder(x, y) {
