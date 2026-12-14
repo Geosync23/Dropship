@@ -55,6 +55,18 @@ export class Player {
   // the rifle only comes up from cover
   orderFire(target, hold = true, retarget = false) { if (!this.control || this.dead || !(this.inCover || this.gunner)) return; this.target = target; if (!retarget) this.burstLeft = 3; this.fireHeld = hold; G.alert = true; if (this.ammo <= 0 && this.reloadT <= 0) this.reload(); }
   releaseFire() { this.fireHeld = false; }
+  // Dive clear: away from the nearest live grenade if there is one, otherwise away from the hostiles. Leaves you in the open.
+  dodge() {
+    if (!this.control || this.dead || this.gunner || this.dodgeT > 0 || this.cdT > 0) return;
+    const p = this.ch.pos; let from = null, fd = 9;
+    for (const g of G.grenades) { const t = g.p.body.translation(), d = Math.hypot(t.x - p.x, t.z - p.z); if (d < fd) { fd = d; from = new THREE.Vector3(t.x, 0, t.z); } }
+    if (!from) { const live = G.enemies.filter((e) => !e.dead && e.state !== 'wait'); from = new THREE.Vector3(p.x + 6, 0, p.z); if (live.length) { from.set(0, 0, 0); for (const e of live) from.add(e.ch.pos); from.multiplyScalar(1 / live.length); } }
+    let best = null, bs = -1e9;
+    for (let i = 0; i < 12; i++) for (const L of [4.4, 3.2, 2.2]) { const a = i / 12 * Math.PI * 2, x = p.x + Math.cos(a) * L, z = p.z + Math.sin(a) * L; if (G.nav.blocked(x, z) || !G.nav.lineFree(p.x, p.z, x, z)) continue; const sc = Math.hypot(x - from.x, z - from.z) + L * 0.2; if (sc > bs) { bs = sc; best = new THREE.Vector3(x, 0, z); } break; }
+    if (!best) return;
+    this.leaveSlot(); this.ch.setPath([]); this.marker.visible = false; this.target = null; this.fireHeld = false; this.burstLeft = 0; this.ch.aimAt = null;
+    this.dodgeFrom = p.clone(); this.dodgeTo = best; this.dodgeT = 0.42; this.cdT = 2.4; this.ch.pose = 'dive'; this.ch.faceDir = best.clone().sub(p); audio.thud(0.6); G.freeWalk = false;
+  }
   reload() { if (this.reloadT > 0 || this.ammo === this.mag || this.dead) return; this.reloadT = 1.35; audio.reload(); }
   grenade(point) {
     if (this.grenades <= 0 || this.dead || !this.control) return false;
@@ -83,7 +95,7 @@ export class Player {
     return false;
   }
   takeHit(dmg, point, dir, head, opt = {}) {
-    if (this.dead || G.godMode) return;
+    if (this.dead || G.godMode) return; if (this.dodgeT > 0 && opt.explosion) dmg *= 0.4;
     this.hp -= dmg; this.sinceHit = 0; this.ch.hit(dir, 0.8); G.fx.blood(point, dir); audio.hurt(); G.ui.hurt(); G.fx.shake(0.3); vibrate(40);
     if (this.hp <= 0) {
       this.hp = 0; this.dead = true; this.line.visible = false; this.leaveSlot(); this.ring.visible = false; this.marker.visible = false;
@@ -99,7 +111,7 @@ export class Player {
     ch.getMuzzle(_m); if (!this.gunner && _m.y < _a.y - 0.12) _m.copy(_a).addScaledVector(_d, 0.65); // gun is held up over the cover
     fireBullet({ origin: _a, dir: _d, team: 'player', dmg: 36, chunkDmg: 34, muzzle: _m });
     G.fx.muzzle(_m, _d, 1); _b.set(-Math.cos(ch.yaw), 0, Math.sin(ch.yaw)); G.fx.casing(_m, _b);
-    audio.shot(true); G.fx.shake(0.1); vibrate(10); ch.kick = 1;
+    audio.shot(true); G.fx.shake(0.1); vibrate(10); ch.kick = 1; this.shotT = G.time;
     this.ammo--; this.burstLeft--; this.fireCd = 0.075;
     if (this.ammo <= 0) this.reload();
   }
@@ -118,6 +130,14 @@ export class Player {
     if (!this.control) { ch.update(dt); this.ring.position.set(ch.pos.x, 0.04, ch.pos.z); this.ring.visible = ch.pos.y < 0.1 && ch.root.visible; return; }
     this.sinceHit += dt; if (this.sinceHit > 3.5) this.hp = Math.min(100, this.hp + 20 * dt);
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) this.ammo = this.mag; }
+    this.cdT = Math.max(0, (this.cdT || 0) - dt);
+    if (this.dodgeT > 0) { // mid-dive
+      this.dodgeT -= dt; const u = 1 - Math.max(0, this.dodgeT) / 0.42, k = 1 - (1 - u) * (1 - u); ch.pos.lerpVectors(this.dodgeFrom, this.dodgeTo, k); ch.pos.y = Math.sin(u * Math.PI) * 0.32;
+      ch.vel.subVectors(this.dodgeTo, this.dodgeFrom).multiplyScalar(2.2); ch.crouch = false; this.line.visible = false;
+      if (this.dodgeT <= 0) { ch.pos.y = 0; ch.pose = 'normal'; ch.vel.set(0, 0, 0); ch.crouchT = 1; this.recoverT = 0.3; G.fx.dust(ch.pos, 10, 0.4, 3, 1.3, 0.56, 0.35); G.fx.shake(0.12); G.ui.toast('Double-tap cover to get back behind something', 2); }
+      ch.update(dt); this.ring.position.set(ch.pos.x, 0.04, ch.pos.z); return;
+    }
+    if (this.recoverT > 0) { this.recoverT -= dt; ch.crouch = true; ch.update(dt); this.ring.position.set(ch.pos.x, 0.04, ch.pos.z); return; }
     const arrived = ch.followPath(dt, 5.4);
     if (arrived) this.marker.visible = this.inCover || (this.slot != null);
     if (this.slot && !this.inCover && arrived) { this.inCover = true; this.sameSlotT = 0; ch.faceDir = this.slot.normal; }

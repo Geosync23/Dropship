@@ -19,7 +19,7 @@ export function setFreeWalk(on) { G.freeWalk = on; if (on && G.player.slot) { G.
 export function spawnRoomEnemies(i) {
   const r = ROOMS[i]; G.enemies = [];
   for (const [ex, ez] of r.posts) { const pos = new THREE.Vector3(ex, 0, ez), e = new Enemy(pos, pos.clone(), 0, 'guard'); e.room = i; e.x0 = r.x0; e.x1 = r.x1; G.enemies.push(e); }
-  S.roomLive = r.posts.length > 0; G.alert = false; G.alertX = r.x0 - 3.5; G.director.tokens.clear();
+  S.roomLive = r.posts.length > 0; G.alert = false; G.intel = { pos: new THREE.Vector3(r.x0 - 2, 0, 0), t: -99, known: false }; G.director.tokens.clear();
 }
 
 export function makeCase() {
@@ -106,7 +106,7 @@ export function startAtRoom(n) {
   buildRoom(n); P.control = true; P.ch.root.visible = true; P.ch.pos.set(r.x0 - 1.5, 0, (prev.door[0] + prev.door[1]) / 2); P.ch.yaw = Math.PI / 2;
   if (n === 2) { setupObjective(); setFreeWalk(true); ui.objective(objectiveText()); }
   else { spawnRoomEnemies(n); ui.objective(n === 3 ? 'Fight through the garage' : 'Clear the storage hall'); }
-  if (n === 3) { G.alert = true; S.objMeshes = []; S.caseMesh = makeCase(); P.ch.parts.torso.mesh.add(S.caseMesh); S.caseMesh.position.set(0, 0.02, -0.3); S.caseMesh.rotation.set(0, 0, Math.PI / 2); S.hasAsset = true; }
+  if (n === 3) { G.alert = true; G.intel.known = true; G.intel.pos.copy(P.ch.pos); G.intel.t = G.time; S.objMeshes = []; S.caseMesh = makeCase(); P.ch.parts.torso.mesh.add(S.caseMesh); S.caseMesh.position.set(0, 0.02, -0.3); S.caseMesh.rotation.set(0, 0, Math.PI / 2); S.hasAsset = true; }
   ui.banner(ROOMS[n].name.toUpperCase(), 'Back at the door', 2.4);
 }
 
@@ -114,7 +114,7 @@ function advance() {
   const r = S.room, P = G.player; if (r < 3) S.checkpoint = 'room' + (r + 1);
   if (r === 0) { buildRoom(1); spawnRoomEnemies(1); openDoor(0); S.room = 1; ui.objective('Push into the storage hall'); ui.banner('BAY CLEAR', 'Door is opening — move up cover to cover', 3); }
   else if (r === 1) { disposeRoom(0); buildRoom(2); G.enemies = []; S.roomLive = false; openDoor(1); S.room = 2; setupObjective(); setFreeWalk(true); ui.objective(objectiveText()); ui.banner('HALL CLEAR', 'Records office ahead · free walk enabled · find the asset', 4); ui.hint('Free walk: tap the ground to move<br>Stand on a marker and use the button<br>Asset is in the far corner'); }
-  else if (r === 2) { disposeRoom(1); buildRoom(3); spawnRoomEnemies(3); G.alert = true; openDoor(2); S.room = 3; for (const m of S.objMeshes) G.scene.remove(m); ui.objective('Fight through the garage'); ui.banner('ALARM TRIPPED', 'Hostiles in the garage · double-tap cover to move in', 3.5); ui.hint('Double-tap cover, then Move to cover<br>Hold to fire · touch just past a hostile'); }
+  else if (r === 2) { disposeRoom(1); buildRoom(3); spawnRoomEnemies(3); G.alert = true; G.intel.known = true; G.intel.pos.copy(P.ch.pos); G.intel.t = G.time; openDoor(2); S.room = 3; for (const m of S.objMeshes) G.scene.remove(m); ui.objective('Fight through the garage'); ui.banner('ALARM TRIPPED', 'Hostiles in the garage · double-tap cover to move in', 3.5); ui.hint('Double-tap cover, then Move to cover<br>Hold to fire · touch just past a hostile'); }
   else if (r === 3) {
     openDoor(3); S.room = 4; G.enemies = []; setFreeWalk(true); ui.objective('Reach the extraction point');
     ui.banner('GARAGE CLEAR', 'Extraction is out the back', 3);

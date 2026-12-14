@@ -91,6 +91,14 @@ const LAYOUT = [
   },
 ];
 
+// The wall beside a doorway is usable cover from either side (lean out into the opening to fire).
+function jambs(roomObj, wall, X, lo, hi, roomWest, roomEast) {
+  for (const [side, room] of [[-1, roomWest], [1, roomEast]]) for (const [edge, sg] of [[lo, -1], [hi, 1]]) {
+    const cv = { type: 'jamb', jamb: true, wallRef: wall, chunks: wall.chunks, slots: [], dead: false, tall: true, total: 1, alive: 1, decor: [], meshes: [], bodies: [], body: null, room, fp: { minX: X, maxX: X + 0.8, minZ: sg < 0 ? edge - 1.5 : edge, maxZ: sg < 0 ? edge : edge + 1.5 } };
+    const s = { pos: new THREE.Vector3(side < 0 ? X - 0.62 : X + 1.42, 0, edge + sg * 0.75), normal: new THREE.Vector3(-side, 0, 0), cover: cv, occupant: null };
+    cv.slots.push(s); G.slots.push(s); G.covers.push(cv); roomObj.covers.push(cv);
+  }
+}
 export function buildRoom(i) {
   const r = ROOMS[i], room = { i, covers: [], props: [], x0: r.x0, x1: r.x1 }; G.rooms[i] = room;
   const wall = (o) => room.covers.push(buildWall({ ...o, room: i }));
@@ -102,6 +110,8 @@ export function buildRoom(i) {
   const n0 = G.covers.length;
   const props = LAYOUT[i]((type, x, z, opt = {}) => buildCover(type, x, z, { ...opt, room: i }));
   for (let k = n0; k < G.covers.length; k++) { room.covers.push(G.covers[k]); makeSlots(G.covers[k]); }
+  const east = room.covers.filter((c) => c.wall && c.cutAxis === 'x' && c.at === r.x1)[0]; jambs(room, east, r.x1, r.door[0], r.door[1], i, i + 1);
+  if (i === 0) { const west = room.covers.filter((c) => c.wall && c.cutAxis === 'x' && c.at === r.x0)[0]; jambs(room, west, r.x0 - 0.8, -2.6, 2.6, 0, 0); }
   const H = { barrel: 0.46, drum: 0.46, cone: 0.27, box: 0.21, tire: 0.14, trash: 0.3 };
   for (const [type, list] of Object.entries(props)) for (const [x, z] of list) room.props.push(G.props.add(type, x, H[type], z));
   for (const w of room.covers) if (w.wall) G.walls.push(w);

@@ -8,6 +8,9 @@ import { makeRing } from './fx.js';
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _m = new THREE.Vector3();
 const laserGeo = new THREE.BoxGeometry(1, 1, 1);
+// What the squad knows: the player's last SEEN or HEARD position. Walls and intact cover block sight like they block bullets.
+const intel = () => (G.intel ||= { pos: new THREE.Vector3(), t: -99, known: false });
+const aimPt = (out) => { const I = intel(); return G.time - I.t < 0.45 ? G.player.ch.chest(out) : out.set(I.pos.x, 1.0, I.pos.z); };
 const _Z = new THREE.Vector3(0, 0, 1);
 
 export class Enemy {
@@ -23,7 +26,7 @@ export class Enemy {
   releaseSlot() { if (this.slot && this.slot.occupant === this) this.slot.occupant = null; this.slot = null; }
   toCover(t) { this.state = 'cover'; this.timer = t ?? rand(2.2, 4.2); this.peek = false; this.ch.aimAt = null; this.laser.visible = false; G.director.release(this); }
   pickSlot(force, shuffle) {
-    const P = G.player.ch.pos, me = this.ch.pos; let best = null, bs = -1e9;
+    const P = intel().pos, me = this.ch.pos; let best = null, bs = -1e9;
     _a.set(P.x, 1.5, P.z);
     if (!G.alert) { // not in contact yet: settle behind the nearest thing that shields them from the loading door
       for (const s of G.slots) { if (s.dead || s.occupant || s.normal.x > -0.5 || s.cover.room !== this.room) continue; const sc = -Math.hypot(s.pos.x - me.x, s.pos.z - me.z) + rand(-1, 1); if (sc > bs) { bs = sc; best = s; } }
@@ -52,7 +55,7 @@ export class Enemy {
   slotGood() {
     const s = this.slot; if (!s || s.dead) return false;
     if (s.pseudo) return this.reevalT > 0;
-    const P = G.player.ch.pos; if (Math.hypot(P.x - s.pos.x, P.z - s.pos.z) < 4) return false;
+    const P = intel().pos; if (Math.hypot(P.x - s.pos.x, P.z - s.pos.z) < 4) return false;
     _a.set(P.x, 1.5, P.z); _b.set(s.pos.x, 0.55, s.pos.z); return !losClear(_a, _b);
   }
   takeHit(dmg, point, dir, head, opt = {}) {
@@ -67,7 +70,7 @@ export class Enemy {
   }
   shoot() {
     const ch = this.ch, P = G.player; ch.eye(_a); _a.y = 1.5;
-    P.ch.chest(this.aimP); _d.subVectors(this.aimP, _a).normalize();
+    aimPt(this.aimP); _d.subVectors(this.aimP, _a).normalize();
     const sp = 0.055; _d.x += rand(-sp, sp); _d.y += rand(-sp, sp) * 0.7; _d.z += rand(-sp, sp); _d.normalize();
     ch.getMuzzle(_m);
     const hit = fireBullet({ origin: _a, dir: _d, team: 'enemy', dmg: 6, chunkDmg: 20, muzzle: _m });
@@ -95,17 +98,17 @@ export class Enemy {
           if (this.order === 'advance') { this.order = null; this.idealRange = Math.max(10, this.idealRange - 2.5); G.ui.callout(ch, 'MOVING UP!'); this.pickSlot(true); break; }
           if (this.order === 'shuffle') { this.order = null; G.ui.callout(ch, 'MOVING!'); this.pickSlot(true, true); break; }
           if (this.order === 'grenade') {
-            this.order = null; this.state = 'throw'; this.t = 0.55; this.peek = true; P.ch.chest(this.aimP); findPeek(this.slot, this.aimP, this.peekOff); G.ui.callout(ch, 'FRAG OUT!'); break;
+            this.order = null; this.state = 'throw'; this.t = 0.55; this.peek = true; aimPt(this.aimP); findPeek(this.slot, this.aimP, this.peekOff); G.ui.callout(ch, 'FRAG OUT!'); break;
           }
           if (G.director.take(this)) {
             this.state = 'aim'; this.t = rand(0.7, 1.05); this.burst = 3 + ((Math.random() * 3) | 0); this.peek = true;
-            P.ch.chest(this.aimP); findPeek(this.slot, this.aimP, this.peekOff);
+            aimPt(this.aimP); findPeek(this.slot, this.aimP, this.peekOff);
           } else this.timer = 0.3;
         }
         break;
       }
       case 'aim':
-        ch.crouch = false; P.ch.chest(this.aimP); ch.aimAt = this.aimP; this.t -= dt;
+        ch.crouch = false; aimPt(this.aimP); ch.aimAt = this.aimP; this.t -= dt;
         if (P.dead) { this.toCover(); break; }
         if (ch.crouchT < 0.3) { // laser telegraph
           ch.getMuzzle(_m); _d.subVectors(this.aimP, _m); const L = Math.min(_d.length(), 40); _d.normalize();
@@ -114,13 +117,13 @@ export class Enemy {
         if (this.t <= 0) { this.state = 'fire'; this.fireCd = 0; this.laser.visible = false; }
         break;
       case 'fire':
-        P.ch.chest(this.aimP); ch.aimAt = this.aimP; this.fireCd -= dt;
+        aimPt(this.aimP); ch.aimAt = this.aimP; this.fireCd -= dt;
         if (P.dead) { this.toCover(); break; }
         if (this.fireCd <= 0) { this.shoot(); this.burst--; this.fireCd = 0.115; if (this.burst <= 0) this.toCover(); }
         break;
       case 'throw':
         ch.crouch = false; ch.aimAt = this.aimP; this.t -= dt;
-        if (this.t <= 0) { ch.eye(_a); _a.y = 1.75; _b.set(P.ch.pos.x + rand(-0.8, 0.8), 0, P.ch.pos.z + rand(-0.8, 0.8)); throwGrenade(_a, _b, 'enemy'); ch.kick = 1; audio.alarm(); this.toCover(rand(1.5, 2.5)); }
+        if (this.t <= 0) { ch.eye(_a); _a.y = 1.75; { const K = intel().pos; _b.set(K.x + rand(-0.8, 0.8), 0, K.z + rand(-0.8, 0.8)); } throwGrenade(_a, _b, 'enemy'); ch.kick = 1; audio.alarm(); this.toCover(rand(1.5, 2.5)); }
         break;
     }
     if (this.state === 'cover' || this.state === 'aim' || this.state === 'fire' || this.state === 'throw') {
@@ -135,12 +138,18 @@ export class Enemy {
 // Squad brain: rations who may shoot, keeps people shifting between cover, and only occasionally pushes the line.
 export class Director {
   constructor() { this.tokens = new Set(); this.advT = rand(16, 22); this.moveT = rand(5, 7); this.nadeT = 20; this.max = 2; }
-  take(e) { if (!G.alert) return false; if (this.tokens.has(e)) return true; if (this.tokens.size >= this.max) return false; this.tokens.add(e); return true; }
+  take(e) { if (!G.alert || G.time - intel().t > 8) return false; if (this.tokens.has(e)) return true; if (this.tokens.size >= this.max) return false; this.tokens.add(e); return true; }
   release(e) { this.tokens.delete(e); }
   update(dt) {
-    const P = G.player;
-    if (!G.alert && P.control && P.ch.pos.x > (G.alertX ?? -15.5)) { G.alert = true; const l = G.enemies.find((e) => !e.dead); if (l) G.ui.callout(l.ch, 'CONTACT!'); }
-    const live = G.enemies.filter((e) => !e.dead && e.state !== 'wait' && e.state !== 'exit'); if (!live.length || P.dead || !G.alert) return;
+    const P = G.player, I = intel(), all = G.enemies.filter((e) => !e.dead && e.state !== 'wait');
+    // sight and sound: someone has to actually see the player (chest or head, past walls and cover) or hear his rifle
+    this.seeT = (this.seeT || 0) - dt;
+    if (this.seeT <= 0 && all.length && P.control && !P.dead) {
+      this.seeT = 0.2; let seen = G.time - (P.shotT ?? -9) < 0.6; P.ch.chest(_a); P.ch.head(_b);
+      for (const e of all) { if (seen) break; _d.set(e.ch.pos.x, 1.5, e.ch.pos.z); if (_d.distanceTo(_a) < 45 && (losClear(_d, _a) || losClear(_d, _b))) seen = true; }
+      if (seen) { I.pos.copy(P.ch.pos); I.t = G.time; if (!I.known) { I.known = true; G.alert = true; G.ui.callout(all[0].ch, 'CONTACT!'); } }
+    }
+    const live = all.filter((e) => e.state !== 'exit'); if (!live.length || P.dead || !G.alert) return;
     this.max = live.length >= 3 ? 2 : 1;
     const ready = live.filter((e) => e.state === 'cover' && e.suppress < 0.5 && !e.order), moving = live.some((e) => e.state === 'move');
     // one at a time, someone breaks cover and runs to a neighbouring position
@@ -148,12 +157,12 @@ export class Director {
     if (this.moveT <= 0 && ready.length && !moving) { this.moveT = rand(5.5, 9); const e = ready[(Math.random() * ready.length) | 0]; e.order = 'shuffle'; e.timer = Math.min(e.timer, 0.4); }
     this.advT -= dt;
     if (this.advT <= 0 && ready.length && !moving) {
-      this.advT = rand(16, 24); ready.sort((a, b) => b.ch.pos.distanceToSquared(P.ch.pos) - a.ch.pos.distanceToSquared(P.ch.pos));
-      const e = ready[0]; if (e.ch.pos.distanceTo(P.ch.pos) > 13) { e.order = 'advance'; e.timer = Math.min(e.timer, 0.4); }
+      this.advT = rand(16, 24); ready.sort((a, b) => b.ch.pos.distanceToSquared(I.pos) - a.ch.pos.distanceToSquared(I.pos));
+      const e = ready[0]; if (e.ch.pos.distanceTo(I.pos) > 13) { e.order = 'advance'; e.timer = Math.min(e.timer, 0.4); }
     }
     this.nadeT -= dt;
     if (this.nadeT <= 0 && P.inCover && P.sameSlotT > 12) {
-      const c = ready.filter((e) => { const d = e.ch.pos.distanceTo(P.ch.pos); return d > 8 && d < 20; });
+      const c = ready.filter((e) => { const d = e.ch.pos.distanceTo(I.pos); return d > 8 && d < 20; });
       if (c.length) { const e = c[(Math.random() * c.length) | 0]; e.order = 'grenade'; e.timer = 0; this.nadeT = rand(20, 28); P.sameSlotT = 3; }
     }
   }

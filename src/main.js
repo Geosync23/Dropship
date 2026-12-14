@@ -160,6 +160,11 @@ function aimAt(x, y, retarget) {
 function coverUnder(x, y) {
   setRay(x, y); const hit = raycast(rc.ray.origin, rc.ray.direction, 200, PICK);
   if (hit && hit.info.type === 'chunk') { const cv = hit.info.chunk.cover; if (cv && !cv.dead && !cv.wall && cv.slots.length) return { cover: cv, point: hit.point }; }
+  if (hit && hit.info.type === 'chunk' && hit.info.chunk.cover && hit.info.chunk.cover.wall) { // a wall: use the spot beside its doorway, preferring your side
+    const P = G.player.ch.pos; let best = null, bd = 4;
+    for (const s of G.slots) { if (!s.cover.jamb || s.dead || s.cover.wallRef !== hit.info.chunk.cover || (s.occupant && s.occupant !== G.player)) continue; const wx = (s.cover.fp.minX + s.cover.fp.maxX) / 2, d = Math.hypot(s.pos.x - hit.point.x, s.pos.z - hit.point.z) + ((s.pos.x - wx) * (P.x - wx) > 0 ? 0 : 1.5); if (d < bd) { bd = d; best = s; } }
+    if (best) return { cover: best.cover, point: best.pos.clone() };
+  }
   const gp = groundPoint(_d); if (!gp) return null;
   for (const s of G.slots) if (!s.dead && s.cover.chunks.length && Math.hypot(s.pos.x - gp.x, s.pos.z - gp.z) < 0.8) return { cover: s.cover, point: gp.clone() };
   return null;
@@ -210,6 +215,7 @@ function bindInput() {
   addEventListener('resize', resize);
   $('camL').addEventListener('click', () => { S.camRot -= Math.PI / 4; audio.click(); });
   $('camR').addEventListener('click', () => { S.camRot += Math.PI / 4; audio.click(); });
+  $('dodge').addEventListener('click', () => G.player?.dodge());
   $('walkbtn').addEventListener('click', () => { const P = G.player; if (!P || !P.control || P.dead || P.gunner) return; setFreeWalk(!G.freeWalk); audio.click(); });
 }
 function resize() {

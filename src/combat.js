@@ -72,7 +72,7 @@ export function explode(pos, radius, dmg, power, chunkMul = 0.6) {
   });
   const dir = new THREE.Vector3();
   for (const cv of G.covers) {
-    const f0 = cv.fp; if (srcC.x < f0.minX - radius || srcC.x > f0.maxX + radius || srcC.z < f0.minZ - radius || srcC.z > f0.maxZ + radius) continue;
+    if (cv.jamb) continue; const f0 = cv.fp; if (srcC.x < f0.minX - radius || srcC.x > f0.maxX + radius || srcC.z < f0.minZ - radius || srcC.z > f0.maxZ + radius) continue;
     for (const ch of cv.chunks) {
       if (ch.gone || !ch.fixed) continue; const d = ch.pos.distanceTo(srcC); if (d > radius) continue;
       const f = 1 - d / radius; ch.hp -= dmg * f * chunkMul; if (ch.hp > 0) continue;

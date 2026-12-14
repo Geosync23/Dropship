@@ -362,6 +362,7 @@ export function buildWall({ axis, from, to, at, out, height = 3.2, gap, room }) 
 }
 // remove everything a cover owns (used when a cleared room is left behind)
 export function disposeCover(cv) {
+  if (cv.jamb) { for (const s of cv.slots) s.dead = true; cv.dead = true; return; }
   for (const ch of cv.chunks) if (!ch.gone) G.chunks.remove(ch);
   G.world.removeRigidBody(cv.body); for (const b of cv.bodies) G.world.removeRigidBody(b); for (const m of cv.meshes) G.scene.remove(m);
   for (const s of cv.slots) s.dead = true; cv.dead = true;

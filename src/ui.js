@@ -10,7 +10,7 @@ export const ui = {
     this.el = { hp: $('hpbar').firstElementChild, obj: $('obj'), foes: $('foes'), banner: $('banner'), action: $('action'), br: $('br'), ammo: $('ammo'), nade: $('nade'), reload: $('reload'), reticle: $('reticle'), hold: $('holdring'), vig: $('vig'), calls: $('callouts'), hint: $('hint') };
     this.el.action.addEventListener('click', () => { const cb = this.actionCb; if (!cb) return; this.clearAction(); audio.click(); cb(); });
     this.el.reload.addEventListener('click', () => G.player?.reload());
-    this.el.toast = $('toast'); this.el.walk = $('walkbtn'); this.el.fade = $('fade'); this.el.cam = $('camctl'); this.el.mv = $('moveprompt');
+    this.el.toast = $('toast'); this.el.walk = $('walkbtn'); this.el.dodge = $('dodge'); this.el.fade = $('fade'); this.el.cam = $('camctl'); this.el.mv = $('moveprompt');
     this.el.mv.addEventListener('click', () => { const cb = this.mvCb; this.movePrompt(); if (cb) { audio.click(); cb(); } });
     this.el.nade.addEventListener('click', () => { if (G.player && G.player.grenades > 0 && G.player.control) { G.nadeMode = !G.nadeMode; audio.click(); } });
     for (let i = 0; i < 4; i++) { const d = document.createElement('div'); d.className = 'callout'; this.el.calls.appendChild(d); this.callouts.push({ d, t: 0, ch: null }); }
@@ -51,7 +51,8 @@ export const ui = {
     e.nade.classList.toggle('armed', !!G.nadeMode); e.reload.classList.toggle('armed', P.reloadT > 0);
     if (!G.chase) { const n = G.enemies.filter((x) => !x.dead).length; if (n !== this._n) { this._n = n; e.foes.innerHTML = n ? `Hostiles <b>${n}</b>` : ''; } }
     const fw = !!G.freeWalk; if (fw !== this._fw) { this._fw = fw; e.walk.classList.toggle('armed', fw); }
-    const cm = !G.chase; if (cm !== this._cm) { this._cm = cm; e.cam.style.display = cm ? 'flex' : 'none'; e.walk.style.display = cm ? 'block' : 'none'; }
+    const cm = !G.chase; if (cm !== this._cm) { this._cm = cm; e.cam.style.display = cm ? 'flex' : 'none'; e.walk.style.display = cm ? 'block' : 'none'; e.dodge.style.display = cm ? 'block' : 'none'; }
+    const dc = (P.cdT || 0) > 0; if (dc !== this._dc) { this._dc = dc; e.dodge.style.opacity = dc ? 0.4 : 1; }
     if (this.bannerT > 0) { this.bannerT -= rdt; if (this.bannerT <= 0) e.banner.classList.remove('on'); }
     if (this.hintT > 0) { this.hintT -= rdt; if (this.hintT <= 0) e.hint.style.display = 'none'; }
     const o = {};

@@ -39,6 +39,8 @@ Dying restarts the room you fell in (or the chase).
   that line crosses them, the shot is placed on the part of them the trooper can see. Your thumb never has to cover the target.
 - **Free walk** (bottom right) – tap the ground to move, no shooting. Switches itself on in the objective room and off when you take cover.
 - **Rotate view** (top right) – 45° steps; walls between the camera and you are cut away.
+- **Dodge** – dive clear, away from the nearest live grenade (or away from the hostiles). Leaves you in the open.
+- **Walls beside doorways are cover** on both sides: double-tap the wall, then lean out into the opening to fire.
 - **Frag** then tap the ground · **Reload**
 
 ## Look
@@ -52,6 +54,7 @@ so they animate and ragdoll, with hard kit mounted on the bones.
 - Cover is many small hidden pieces under seamless textures; anything no longer connected to the ground falls. Walls are four layers
   deep and dent before they hole; pillars shed layers down to an indestructible rebar core
 - Characters are procedurally animated until killed, then become jointed rigid bodies inheriting their motion
+- Hostiles only know your last seen or heard position: walls and intact cover block their sight like they block bullets
 - Chase vehicles have separate shootable tires, crew and hull; a wrecked vehicle becomes a free rigid body tumbling down the road
 
 ## Layout
