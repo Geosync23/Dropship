@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pixel look — neon street</title>
+<meta name="claude:search" content="A rainy street in a dystopian future megacity, shown as animated 3D pixel art. Neon signs flicker, flying cars and an elevated train pass, pedestrians walk under umbrellas, steam rises from vents and a police cruiser flashes. Drag to turn the view slightly; two buttons change the pixel resolution and the colour palette. A cyberpunk pixel-art diorama and a demo of a reusable rendering style.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07070f; font-family: "Arial Narrow", "Roboto Condensed", Arial, sans-serif; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; image-rendering: pixelated; }
+  #ui { position: fixed; left: 10px; bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  #ui button { min-height: 44px; padding: 10px 14px; font: inherit; font-size: 13px; font-weight: bold; letter-spacing: .1em; text-transform: uppercase; color: #dfe8f5; background: rgba(16,17,31,.85); border: 1px solid #5a6490; }
+  #title { position: fixed; left: 12px; top: 10px; color: #dfe8f5; font-size: 13px; letter-spacing: .16em; text-transform: uppercase; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  #err { position: fixed; left: 8px; top: 40%; right: 8px; color: #ff9ad8; font: 12px monospace; white-space: pre-wrap; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">Pixel look · neon street</div>
+<div id="ui"><button id="res">Resolution: 230 lines</button><button id="pal">Palette: neon city</button></div>
+<div id="err"></div>
+<script type="module" src="./src/city.js"></script>
+</body>
+</html>
