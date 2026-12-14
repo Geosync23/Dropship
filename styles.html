@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dropship — art style lab</title>
+<meta name="claude:search" content="Dropship art style lab: one small 3D combat scene from the game, a trooper firing over pallets at two hostiles in a warehouse, rendered live in six different art styles. Tap the buttons along the bottom to switch between gritty realistic day and night, chunky cel-shaded day and dusk, an ink comic look and a clay diorama look, and drag to orbit the camera. A look-development or visual target comparison page for the game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #eee; font-family: "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #cap { position: fixed; left: 10px; top: 10px; max-width: min(660px, calc(100% - 20px)); box-sizing: border-box; padding: 10px 14px; pointer-events: none; background: rgba(12,14,17,.62); border-left: 3px solid #d9641a; }
+  #cap h1 { margin: 0; font-size: clamp(18px, 3.4vw, 30px); letter-spacing: .14em; text-transform: uppercase; }
+  #cap p { margin: 4px 0 0; font-size: clamp(12px, 1.7vw, 15px); line-height: 1.45; max-width: 640px; opacity: .92; }
+  #cap .cost { display: inline-block; margin-top: 6px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: #ffb37a; }
+  #tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; padding: 10px; overflow-x: auto; background: linear-gradient(transparent, rgba(0,0,0,.65)); }
+  #tabs button { flex: 0 0 auto; min-height: 44px; padding: 10px 14px; font: inherit; font-size: 14px; font-weight: bold; letter-spacing: .1em; text-transform: uppercase; color: #eee; background: rgba(18,22,26,.8); border: 1px solid rgba(255,255,255,.4); }
+  #tabs button.on { background: #d9641a; border-color: #ffd9b0; color: #fff; }
+  #err { position: fixed; left: 8px; top: 50%; right: 8px; color: #ff8a70; font: 12px monospace; white-space: pre-wrap; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cap"><h1 id="name"></h1><p id="desc"></p><span class="cost" id="cost"></span></div>
+<div id="tabs"></div>
+<div id="err"></div>
+<script type="module" src="/src/stylelab.js"></script>
+</body>
+</html>

@@ -55,9 +55,9 @@ class Veh {
       this.addCrew(0.2, 0.5, -0.42, 'ride', false, true); this.addCrew(-1.1, 1.1, 0, 'normal', true, false);
     } else { // armoured truck
       const apc = this.apc = new APC(0, 0); G.world.removeRigidBody(apc.rb); apc.state = 'parked'; G.scene.remove(apc.g); apc.g.rotation.y = Math.PI; apc.g.position.set(0, 0, 0); g.add(apc.g); for (const w of apc.wheels) w.visible = false;
-      for (const px of [2.3, 0, -2.3]) for (const pz of [-1.3, 1.3]) wheel(px, pz, 0.62, 900);
-      this.hp = this.maxHp = 12000; this.body = part('body', 3.4, 1.05, 1.42, 0.2, 1.45, 0); this.half = [3.4, 1.2, 1.4]; this.mass = 9000;
-      this.slit = part('driver', 0.25, 0.2, 1.1, 2.5, 1.95, 0); this.driverHp = 400; bx(g, M(0x05080a, 0.2, 0.3, 0x66ccff, 1.2), 0.06, 0.26, 2.0, 2.68, 1.95, 0);
+      for (const px of [2.3, 0, -2.3]) for (const pz of [-1.3, 1.3]) wheel(px, pz, 0.62, 1500);
+      this.hp = this.maxHp = 22000; this.body = part('body', 3.4, 1.05, 1.42, 0.2, 1.45, 0); this.half = [3.4, 1.2, 1.4]; this.mass = 9000;
+      this.slit = part('driver', 0.25, 0.2, 1.1, 2.5, 1.95, 0); this.driverHp = 800; bx(g, M(0x05080a, 0.2, 0.3, 0x66ccff, 1.2), 0.06, 0.26, 2.0, 2.68, 1.95, 0);
     }
     this.sync();
   }
@@ -82,7 +82,7 @@ class Veh {
       t.m.getWorldPosition(_a); G.fx.dust(_a, 8, 0.3, 4, 1.2, 0.12, 0.6); G.fx.chips(_a, UP, 10, 0x111111, 8, 0.1);
       const p = G.props.add('tire', _a.x, _a.y + 0.2, _a.z, { upright: true }); p.body.setLinvel({ x: -rand(10, 18), y: rand(3, 6), z: rand(-5, 5) }, true); p.body.setAngvel({ x: rand(-8, 8), y: rand(-8, 8), z: 20 }, true);
       const side = t.pz >= 0 ? 1 : -1;
-      if (this.kind === 'boss') { this.sw += side * 7; this.hp -= 1500; ui.toast(`Tire out — ${this.tires.filter((x) => x.popped).length} of 3 to cripple it`, 2.2); if (this.tires.filter((x) => x.popped).length >= 3) this.hp = 0; this.chase.bossCheck(); }
+      if (this.kind === 'boss') { this.sw += side * 7; this.hp -= this.maxHp / 8; ui.toast(`Tire out — ${this.tires.filter((x) => x.popped).length} of 3 to cripple it`, 2.2); if (this.tires.filter((x) => x.popped).length >= 3) this.hp = 0; this.chase.bossCheck(); }
       else this.wreck(side || 1, 'Tire shot out');
     } else if (part === 'driver') { this.driverHp -= dmg; ui.hitmark(true); if (this.driverHp <= 0) { this.hp = 0; ui.toast('Driver hit — the truck is out of control', 2.4); this.chase.bossCheck(); } }
     else { this.hp -= dmg; this.bodyHits++; if (this.kind === 'boss') { if (this.bodyHits === 45) this.chase.tip('armour'); this.chase.bossCheck(); } else if (this.hp <= 0) { this.boom(); this.wreck(rand() < 0.5 ? 1 : -1); } }

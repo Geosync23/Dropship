@@ -10,6 +10,9 @@ npm run build    # -> dist/index.html
 ```
 Add `?chase` to the URL to jump straight to the highway chase.
 
+`npx vite build --config vite.styles.config.js` builds the **art style lab** (`styles.html` → `dist-styles/`): one combat vignette
+rendered live in six looks (gritty day/night, chunky cel day/dusk, ink & halftone, clay diorama) for choosing a visual direction.
+
 ## The mission
 1. **Insertion** – open the bay doors, deploy ropes, fast-rope into the freight yard.
 2. **Loading bay** and **storage hall** – two combat rooms, cleared cover to cover.
