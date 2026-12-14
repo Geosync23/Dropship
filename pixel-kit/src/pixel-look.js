@@ -14,6 +14,8 @@ export const PALETTES = {
   // rain city: the subdued default of the demo. Neutral blue-grey ramp for concrete and asphalt, steel blue, brick and skin tones,
   // and the neon ramps (cyan, pink, amber) kept but pulled back a step so they read as light on real materials.
   rainCity: [0x08090d, 0x12141a, 0x1d2029, 0x2a2e39, 0x3b404d, 0x525866, 0x727988, 0x9aa1ad, 0xcfd5dc, 0x16202e, 0x223246, 0x34506a, 0x0f2a30, 0x1b5a60, 0x2e9a9c, 0x7fe0d4, 0x2c1630, 0x5c2552, 0xa83a7c, 0xf065a8, 0x2a1a14, 0x4f2e20, 0x7e4a2c, 0xb8682e, 0xe89a40, 0xf7d58c, 0xb07a58, 0xd6a07c, 0x1c3a2a, 0x2c7a44, 0x6a2020, 0xc83838],
+  // midnight: halfway between rainCity and neonCity. The grey ramp carries a blue-violet cast and the neon ramps sit between the two.
+  midnight: [0x08080e, 0x11131d, 0x1c1e2e, 0x282c42, 0x3b405a, 0x565e7b, 0x737d99, 0x949fb9, 0xd7dfe9, 0x18213a, 0x263556, 0x3a5480, 0x0f2a32, 0x185a63, 0x27a0a2, 0x77e9da, 0x2b1434, 0x5b225c, 0xac3283, 0xf85aac, 0x321a12, 0x55301f, 0x844223, 0xc96624, 0xf4a03d, 0xfbdb8b, 0xb07a58, 0xd6a07c, 0x1c3a2a, 0x2e823f, 0x6a2020, 0xd43434],
   // neon city: indigo ramp, cyan ramp, hot pink ramp, amber ramp, plus one green and one red for signage
   neonCity: [0x07070f, 0x10111f, 0x1a1c33, 0x262a4a, 0x3a3f66, 0x5a6490, 0x8e9cc4, 0xdfe8f5, 0x0f2a33, 0x145a66, 0x1fa3a8, 0x6ff2e0, 0x2a1238, 0x5a1f66, 0xb02a8a, 0xff4fb0, 0xff9ad8, 0x3a1a10, 0x8a3a1a, 0xd9641a, 0xffa53a, 0xffe08a, 0x2f8a3a, 0xe03030],
 };
@@ -68,5 +70,6 @@ export function beam(len, radius, color, strength = 0.1) {
 export function rain(scene, { count = 500, area = [34, 14, 26], color = 0x5a6490, speed = [9, 14], slant = 0.12, length = 0.6 } = {}) {
   const pos = new Float32Array(count * 6), seed = []; for (let i = 0; i < count; i++) seed.push([(Math.random() - 0.5) * area[0], Math.random() * area[1], (Math.random() - 0.5) * area[2], speed[0] + Math.random() * (speed[1] - speed[0])]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.5 })); m.frustumCulled = false; scene.add(m);
-  return (t) => { for (let i = 0; i < count; i++) { const s = seed[i], y = area[1] - ((t * s[3] + s[1] * 3) % area[1]); pos.set([s[0], y, s[2], s[0] - slant, y - length, s[2]], i * 6); } g.attributes.position.needsUpdate = true; };
+  const update = (t) => { for (let i = 0; i < count; i++) { const s = seed[i], y = area[1] - ((t * s[3] + s[1] * 3) % area[1]); pos.set([s[0], y, s[2], s[0] - slant, y - length, s[2]], i * 6); } g.attributes.position.needsUpdate = true; };
+  update.mesh = m; return update;
 }

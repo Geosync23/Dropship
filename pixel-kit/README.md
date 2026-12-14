@@ -6,6 +6,9 @@ the game around it, so it can be copied or pulled into another project as-is.
 - `src/pixel-look.js` — **the look**. One function wraps any scene and camera; plus the helpers that keep assets inside the style.
 - `src/model-kit.js` — optional modelling helpers used by the demo (lathed people with two-handed weapon holds, rounded boxes, canvas textures).
 - `src/city.js` + `index.html` — the demo: a rain-soaked street in a near-future megacity.
+  You walk a man in a trench coat along it (tap a spot, or press and hold); right-drag or two fingers turn the view, scroll or pinch zooms.
+  The **Look** button cycles three looks — `midnight` (blend), `neon` (original) and `rain` (realistic). A look is a palette, a grade,
+  a scene tint and a light balance switched together; see `LOOKS` and `setLook()` in `city.js`.
 - `build/index.html` — the demo prebuilt as a single file. Open it in a browser; no server or install needed.
 
 ## Pulling it into another project
