@@ -46,7 +46,7 @@ function bayKit(g, cx, zf, gx, gz) {
     for (const e of [-1, 1]) B(0.18, 3.5, 0.22, F, e * (bw / 2 - 0.09), 1.75, -0.05); B(bw, 0.5, 0.2, F, 0, 3.3, -0.05); B(len, 0.45, 0.16, F, mid, 0.22, -0.05); B(len, 0.06, 0.32, F, mid, 0.48, -0.05); B(len, 0.08, 0.1, F, mid, 2.55, -0.05);
     for (let i = 1, n = Math.max(1, Math.round(len / 1.3)); i < n; i++) B(0.08, 2.6, 0.1, F, xa + len * i / n, 1.75, -0.05);
     for (const e of [-1, 1]) B(0.1, 3.05, 0.14, F, dx + e * 0.6, 1.52, -0.05); B(0.07, 2.4, 1.0, M(o.doorCol ?? o.frame), dx + s * 0.56, 1.2, -0.56); B(0.05, 0.9, 0.5, G(o.spill, 0.9), dx + s * 0.53, 1.75, -0.56); B(1.1, 0.03, 0.7, M(0x2a2e39), dx, -0.05, 0.4);
-    B(bw - 0.1, 3.5, 0.08, G(o.wall, o.k), 0, 1.75, -SD + 0.1); B(0.06, 3.5, SD - 0.3, G(o.wall, o.k * 0.62), bw / 2 - 0.14, 1.75, -SD / 2); B(bw - 0.2, 0.04, SD - 0.2, G(o.floor ?? o.wall, 0.3), 0, 0.02, -SD / 2); B(bw * 0.6, 0.06, 0.18, G(o.spill, 1.7), 0, 3.5, -1.5);
+    B(bw - 0.1, 3.5, 0.08, G(o.wall, o.k), 0, 1.75, -SD + 0.1); for (const e of [-1, 1]) B(0.06, 3.5, SD - 0.3, G(o.wall, o.k * 0.62), e * (bw / 2 - 0.14), 1.75, -SD / 2); B(bw - 0.2, 0.04, SD - 0.2, G(o.floor ?? o.wall, 0.3), 0, 0.02, -SD / 2); B(bw * 0.6, 0.06, 0.18, G(o.spill, 1.7), 0, 3.5, -1.5);
     spill(o.spill, bw * 1.1); return { dx, xa, xb, len, mid }; };
   const shelf = (x, y, z, w, cols, hh = [0.2, 0.42]) => { B(w, 0.06, 0.36, M(0x4f2e20), x, y, z); for (let u = -w / 2 + 0.2; u < w / 2 - 0.1; u += rnd(0.24, 0.36)) B(0.18, rnd(hh[0], hh[1]), 0.22, typeof cols === 'function' ? cols() : M(pick(cols)), x + u, y + 0.2, z); };
   const plant = (x, z, h = 1.2) => { B(0.4, 0.4, 0.4, M(0x7e4a2c), x, 0.2, z); Bg(sph(0.42, 6, 5), M(0x2c7a44), x, 0.4 + h * 0.6, z); Bg(sph(0.3, 6, 4), M(0x1c3a2a), x + 0.12, 0.4 + h, z - 0.1); };
@@ -242,10 +242,10 @@ function heroTick(t, dt) {
 // ---------- light, camera, look ----------
 const hemi = new THREE.HemisphereLight(0x6f7c94, 0x2a2622, 2.3); scene.add(hemi);
 const moon = new THREE.DirectionalLight(0xa9b6c8, 1.25); moon.position.set(14, 30, 12); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); const sc = moon.shadow.camera; sc.left = -58; sc.right = 58; sc.top = 40; sc.bottom = -44; sc.far = 130; moon.shadow.mapSize.set(4096, 2048); moon.shadow.bias = -0.001; moon.shadow.normalBias = 0.06; scene.add(moon);
-const target = new THREE.Vector3(H.x, 3.4, H.z), camera = isoCamera(19.5, target);
+const target = new THREE.Vector3(H.x, 3.4, H.z), AZ0 = -1.2, AZ1 = 1.2, camera = isoCamera(19.5, target, new THREE.Vector3(Math.sin(AZ0) * 1.6, 0.85, Math.cos(AZ0) * 1.6));
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.outputColorSpace = THREE.SRGBColorSpace;
 const look = createPixelLook(renderer, scene, camera, { palette: PALETTES.rainCity, lines: 230, dither: 0.034, saturation: 1.06, contrast: 1.12 });
-const cv = $('c'), controls = new OrbitControls(camera, cv); controls.target.copy(target); controls.enablePan = false; controls.enableDamping = true; controls.minZoom = 0.55; controls.maxZoom = 1.9; controls.minPolarAngle = 0.75; controls.maxPolarAngle = 1.2; controls.minAzimuthAngle = -1.15; controls.maxAzimuthAngle = -0.2;
+const cv = $('c'), controls = new OrbitControls(camera, cv); controls.target.copy(target); controls.enablePan = false; controls.enableDamping = true; controls.minZoom = 0.55; controls.maxZoom = 1.9; controls.minPolarAngle = 0.75; controls.maxPolarAngle = 1.2; controls.minAzimuthAngle = -1.3; controls.maxAzimuthAngle = 1.3;
 controls.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }; controls.touches = { ONE: -1, TWO: THREE.TOUCH.DOLLY_ROTATE };   // left button / one finger belongs to the character
 // tap: walk to that spot. press and hold: keep walking toward the pointer.
 let held = null; const touches = new Set(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.12), hit = new THREE.Vector3();
@@ -298,8 +298,9 @@ function storyTick(t) {
 }
 $('story')?.addEventListener('click', (e) => { e.stopPropagation(); S.i = -1; S.t0 = 0; S.shown = -1; });
 
-// slow automatic orbit, independent of input: after a few seconds the camera drifts back and forth across its arc to show the scene is 3D
-let orbitDir = 1; const orbit = (t) => { const a = controls.getAzimuthalAngle(), lo = controls.minAzimuthAngle, hi = controls.maxAzimuthAngle; if (a > hi - 0.02) orbitDir = -1; else if (a < lo + 0.02) orbitDir = 1;
-  const edge = THREE.MathUtils.smoothstep(Math.min(a - lo, hi - a), 0, 0.2), start = THREE.MathUtils.smoothstep(t, 1.5, 3.5); controls.autoRotate = t > 1.5; controls.autoRotateSpeed = -orbitDir * 0.9 * start * (0.25 + 0.75 * edge); };
+// one slow camera move, independent of input: it starts far round to the left (looking right along the street), sweeps steadily round
+// to the opposite side while he talks, and stops there when the monologue ends
+const STORY_END = 2.2 + STORY.reduce((a, l) => a + l.length / 30 + 2.0 + l.length * 0.04 + 0.55, 0), sweepAz = (t) => { const p = THREE.MathUtils.clamp((t - 1) / (STORY_END - 1), 0, 1); return AZ0 + (AZ1 - AZ0) * p * p * (3 - 2 * p); };
+let azPrev = AZ0; const _off = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), orbit = (t) => { const az = sweepAz(t), d = az - azPrev; azPrev = az; if (d) { _off.copy(camera.position).sub(controls.target).applyAxisAngle(UP, d); camera.position.copy(controls.target).add(_off); } };
 const t0 = performance.now(); let tPrev = 0; (function frame() { requestAnimationFrame(frame); const t = (performance.now() - t0) / 1000, dt = Math.min(0.1, t - tPrev); tPrev = t; for (const f of ticks) f(t); fall(t); if (held) aim(); heroTick(t, dt); const k = 1 - Math.exp(-dt * 3.5), fx = (H.x - controls.target.x) * k, fy = (hero.root.position.y + 3.4 - controls.target.y) * k, fz = (H.z - controls.target.z) * k; controls.target.x += fx; controls.target.y += fy; controls.target.z += fz; camera.position.x += fx; camera.position.y += fy; camera.position.z += fz; lamps[2].intensity = K.lamp * (Math.sin(t * 23) > 0.92 ? 0.3 : 1); orbit(t); controls.update(dt); camera.updateMatrixWorld(); storyTick(t); try { look.render(); } catch (e) { $('err').textContent = String(e.stack || e); } })();
 window.__city = { look, scene, camera, H, setLook, LOOKS };
