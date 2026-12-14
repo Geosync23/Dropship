@@ -134,7 +134,7 @@ export class Player {
     if (this.dodgeT > 0) { // mid-dive
       this.dodgeT -= dt; const u = 1 - Math.max(0, this.dodgeT) / 0.42, k = 1 - (1 - u) * (1 - u); ch.pos.lerpVectors(this.dodgeFrom, this.dodgeTo, k); ch.pos.y = Math.sin(u * Math.PI) * 0.32;
       ch.vel.subVectors(this.dodgeTo, this.dodgeFrom).multiplyScalar(2.2); ch.crouch = false; this.line.visible = false;
-      if (this.dodgeT <= 0) { ch.pos.y = 0; ch.pose = 'normal'; ch.vel.set(0, 0, 0); ch.crouchT = 1; this.recoverT = 0.3; G.fx.dust(ch.pos, 10, 0.4, 3, 1.3, 0.56, 0.35); G.fx.shake(0.12); G.ui.toast('Double-tap cover to get back behind something', 2); }
+      if (this.dodgeT <= 0) { ch.pos.y = 0; ch.pose = 'normal'; ch.vel.set(0, 0, 0); ch.crouchT = 1; this.recoverT = 0.3; G.fx.dust(ch.pos, 10, 0.4, 3, 1.3, 0.56, 0.35); G.fx.shake(0.12); G.ui.toast('Double-tap nearby cover to get back behind something', 2); }
       ch.update(dt); this.ring.position.set(ch.pos.x, 0.04, ch.pos.z); return;
     }
     if (this.recoverT > 0) { this.recoverT -= dt; ch.crouch = true; ch.update(dt); this.ring.position.set(ch.pos.x, 0.04, ch.pos.z); return; }

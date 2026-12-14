@@ -112,9 +112,9 @@ export function startAtRoom(n) {
 
 function advance() {
   const r = S.room, P = G.player; if (r < 3) S.checkpoint = 'room' + (r + 1);
-  if (r === 0) { buildRoom(1); spawnRoomEnemies(1); openDoor(0); S.room = 1; ui.objective('Push into the storage hall'); ui.banner('BAY CLEAR', 'Door is opening — move up cover to cover', 3); }
+  if (r === 0) { buildRoom(1); spawnRoomEnemies(1); openDoor(0); S.room = 1; ui.objective('Push into the storage hall'); ui.banner('BAY CLEAR', 'Door is opening — bound up cover to cover', 3); }
   else if (r === 1) { disposeRoom(0); buildRoom(2); G.enemies = []; S.roomLive = false; openDoor(1); S.room = 2; setupObjective(); setFreeWalk(true); ui.objective(objectiveText()); ui.banner('HALL CLEAR', 'Records office ahead · free walk enabled · find the asset', 4); ui.hint('Free walk: tap the ground to move<br>Stand on a marker and use the button<br>Asset is in the far corner'); }
-  else if (r === 2) { disposeRoom(1); buildRoom(3); spawnRoomEnemies(3); G.alert = true; G.intel.known = true; G.intel.pos.copy(P.ch.pos); G.intel.t = G.time; openDoor(2); S.room = 3; for (const m of S.objMeshes) G.scene.remove(m); ui.objective('Fight through the garage'); ui.banner('ALARM TRIPPED', 'Hostiles in the garage · double-tap cover to move in', 3.5); ui.hint('Double-tap cover, then Move to cover<br>Hold to fire · touch just past a hostile'); }
+  else if (r === 2) { disposeRoom(1); buildRoom(3); spawnRoomEnemies(3); G.alert = true; G.intel.known = true; G.intel.pos.copy(P.ch.pos); G.intel.t = G.time; openDoor(2); S.room = 3; for (const m of S.objMeshes) G.scene.remove(m); ui.objective('Fight through the garage'); ui.banner('ALARM TRIPPED', 'Hostiles in the garage · double-tap cover to move in', 3.5); ui.hint('Double-tap nearby cover to move<br>Hold to fire · touch just past a hostile'); }
   else if (r === 3) {
     openDoor(3); S.room = 4; G.enemies = []; setFreeWalk(true); ui.objective('Reach the extraction point');
     ui.banner('GARAGE CLEAR', 'Extraction is out the back', 3);

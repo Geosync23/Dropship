@@ -39,7 +39,7 @@ function newGame(quick, startAt) {
   buildStatic(scene);
   G.explode = explode;
   G.hitstop = (dur, scale = 0.05) => { S.stopT = dur; S.stopScale = scale; };
-  G.onCoverDead = (cv) => { if (G.player.slot && G.player.slot.cover === cv) ui.toast('Cover destroyed — double-tap other cover'); for (const s of cv.slots) s.dead = true; G.slots = G.slots.filter((s) => !s.dead); const f = cv.fp; G.nav.block(f.minX - 0.3, f.maxX + 0.3, f.minZ - 0.3, f.maxZ + 0.3, -1); audio.crumble(1); };
+  G.onCoverDead = (cv) => { if (G.player.slot && G.player.slot.cover === cv) ui.toast('Cover destroyed — double-tap nearby cover'); for (const s of cv.slots) s.dead = true; G.slots = G.slots.filter((s) => !s.dead); const f = cv.fp; G.nav.block(f.minX - 0.3, f.maxX + 0.3, f.minZ - 0.3, f.maxZ + 0.3, -1); audio.crumble(1); };
   G.onEnemyDead = (e, head) => {
     G.hitstop(0.05, 0.06); vibrate(25); G.fx.shake(0.18);
     const left = G.enemies.filter((x) => !x.dead);
@@ -51,7 +51,7 @@ function newGame(quick, startAt) {
   G.director = new Director(); G.player = new Player(); G.player.ch.root.visible = false;
   Object.assign(S, { phase: 'intro', step: 0, t: 0, endT: -1, quick, stopT: 0, slowT: 0, room: 0, roomLive: false, nextT: 0, obj: null, objAction: null, hasAsset: false, cs: 0, ct: 0, tv: 0, boardAsk: false, fading: false, dog: null, truck: null, dist: 0, camRot: 0, camRotCur: 0 });
   if (!startAt) S.t0 = performance.now();
-  ui.combatHud(false); ui.clearAction(); ui.movePrompt(); $('end').style.display = 'none';
+  ui.combatHud(false); ui.clearAction(); $('end').style.display = 'none';
   window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, renderer, composer };
   if (startAt === 'chase') { startChase(); return; }
   if (startAt && startAt.startsWith('room')) { startAtRoom(+startAt.slice(4)); ui.combatHud(true); focus.copy(G.player.ch.pos); return; }
@@ -86,7 +86,7 @@ function updateIntro(dt) {
     if (d >= 1) {
       S.step = 7; ch.pos.y = 0; ch.pose = 'normal'; P.control = true; ch.crouchT = 0.8; ship.leave();
       G.fx.dust(ch.pos, 14, 0.5, 3.5, 1.6, 0.58, 0.4); audio.thud(1.4); G.fx.shake(0.3); vibrate(30);
-      S.phase = 'rooms'; ui.combatHud(true); ui.objective('Clear the loading bay'); ui.banner('BOOTS DOWN', 'Hostiles inside · double-tap cover, then press Move to cover', 3.5);
+      S.phase = 'rooms'; ui.combatHud(true); ui.objective('Clear the loading bay'); ui.banner('BOOTS DOWN', 'Hostiles inside · double-tap nearby cover to move to it', 3.5);
     }
   }
 }
@@ -173,23 +173,32 @@ function walkTo(x, y) {
   setRay(x, y); const gp = groundPoint(_d); if (!gp) return;
   gp.x = clamp(gp.x, ARENA.minX + 0.4, ARENA.maxX - 0.4); gp.z = clamp(gp.z, ARENA.minZ + 0.4, ARENA.maxZ - 0.4); G.player.orderMove(gp);
 }
-let lastTap = { cover: null, t: 0 };
+let lastTap = { cover: null, t: 0 }, farTap = { cover: null, t: 0 };
+const BOUND = 10; // metres: one move is one bound to nearby cover, never a run across the room
+// Is this cover somewhere the trooper would sensibly move to right now? Near enough, and not somewhere hostiles are.
+function canBound(cu) {
+  const P = G.player, p = P.ch.pos; let d = 1e9; for (const s of cu.cover.slots) if (!s.dead) d = Math.min(d, Math.hypot(s.pos.x - p.x, s.pos.z - p.z));
+  const f = cu.cover.fp, cx = (f.minX + f.maxX) / 2, cz = (f.minZ + f.maxZ) / 2, half = Math.hypot(f.maxX - f.minX, f.maxZ - f.minZ) / 2;
+  for (const e of G.enemies) if (!e.dead && e.ch.root.visible && (e.slot?.cover === cu.cover || Math.hypot(e.ch.pos.x - cx, e.ch.pos.z - cz) < half + 2.2)) return { ok: false, why: 'hostile' };
+  return d <= BOUND ? { ok: true } : { ok: false, why: 'far' };
+}
 function down(e) {
   const P = G.player; if (!P || !P.control || P.dead) return null;
-  const x = e.clientX, y = e.clientY;
+  const x = e.clientX, y = e.clientY, now = performance.now();
   if (G.nadeMode) { G.nadeMode = false; setRay(x, y); const gp = groundPoint(_d); if (gp) P.grenade(gp); return null; }
-  ui.movePrompt();
   if (P.gunner) { aimAt(x, y, false); return { mode: 'fire', t: 0 }; }
-  // Combat movement is cover to cover only: double-tap a piece of cover, then confirm with the Move to cover button.
+  // Moving is a double-tap on nearby cover, and it happens at once. Cover that is far away, or that hostiles are using, is a
+  // target, not a destination: taps on it shoot. Holding always shoots.
   const ph = P.inCover ? pixelHit(x, y) : null, cu = ph && ph.info.type === 'char' ? null : coverUnder(x, y);
-  if (cu && (!P.slot || cu.cover !== P.slot.cover || !P.inCover)) {
-    const p = { mode: 'ask', x, y, cu, t: 0 };
-    if (P.inCover) p.timer = setTimeout(() => { if (p.mode === 'ask') { p.mode = 'fire'; aimAt(p.x, p.y, false); } }, 260); // holding on it still shoots it
-    return p;
+  if (cu && !(P.inCover && P.slot && cu.cover === P.slot.cover)) {
+    const v = canBound(cu);
+    if (v.ok) { const p = { mode: 'ask', x, y, cu, t: 0 }; if (P.inCover) p.timer = setTimeout(() => { if (p.mode === 'ask') { p.mode = 'fire'; aimAt(p.x, p.y, false); } }, 240); return p; }
+    if (v.why === 'far') { if (farTap.cover === cu.cover && now - farTap.t < (S.tapWindow || 550)) ui.toast('Too far for one bound — move to closer cover first', 2); farTap = { cover: cu.cover, t: now }; }
+    if (!P.inCover) { if (v.why === 'hostile') ui.toast('Hostiles are on that cover', 1.6); return null; }
   }
   if (P.inCover) { aimAt(x, y, false); return { mode: 'fire', t: 0 }; }
   if (G.freeWalk) { walkTo(x, y); return { mode: 'move', t: 0 }; }
-  ui.toast(P.slot ? 'Moving to cover' : 'Double-tap cover to move there · or switch on Free walk', 1.6);
+  ui.toast(P.slot ? 'Moving to cover' : 'Double-tap nearby cover to move there', 1.6);
   return null;
 }
 function bindInput() {
@@ -205,8 +214,8 @@ function bindInput() {
     if (p.mode === 'fire') G.player?.releaseFire();
     if (p.mode === 'ask') {
       clearTimeout(p.timer); if (e.type !== 'pointerup') return; const now = performance.now();
-      if (lastTap.cover === p.cu.cover && now - lastTap.t < 550) { lastTap.cover = null; ui.movePrompt(p.x, p.y, () => G.player.orderCover(p.cu.cover, p.cu.point)); }
-      else { lastTap = { cover: p.cu.cover, t: now }; if (!G.player.inCover) { if (G.freeWalk) walkTo(p.x, p.y); else ui.toast('Double-tap cover to move there', 1.2); } }
+      if (lastTap.cover === p.cu.cover && now - lastTap.t < (S.tapWindow || 480)) { lastTap.cover = null; if (canBound(p.cu).ok) { G.freeWalk = false; G.player.orderCover(p.cu.cover, p.cu.point); vibrate(15); } }
+      else { lastTap = { cover: p.cu.cover, t: now }; if (!G.player.inCover) { if (G.freeWalk) walkTo(p.x, p.y); else ui.toast('Double-tap to move there', 1.0); } }
     }
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);

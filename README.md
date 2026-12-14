@@ -32,7 +32,8 @@ a neon-city demo scene and a prebuilt single-file demo. See `pixel-kit/README.md
 Dying restarts the room you fell in (or the chase).
 
 ## Controls
-- **Double-tap a piece of cover**, then press **Move to cover** – the only way to move in a fight.
+- **Double-tap nearby cover** – the trooper bounds to it at once; the only way to move in a fight. One bound is at most 10 m, so you
+  work across a room cover to cover. Cover that is farther away, or that hostiles are on, is treated as a target: taps there shoot.
 - **Touch and hold (from cover)** – full-auto fire with no lock-on: rounds go to the exact 3D point under your finger.
   The trooper pops over low cover, or slides to the edge of tall cover, and never fires into his own.
 - **Aim past them** – the line of fire runs from the trooper through your finger. Touch the floor or wall beyond a hostile and, if
