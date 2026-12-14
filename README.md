@@ -39,6 +39,12 @@ Dying restarts the room you fell in (or the chase).
 - **Rotate view** (top right) – 45° steps; walls between the camera and you are cut away.
 - **Frag** then tap the ground · **Reload**
 
+## Look
+Tactical realism: image-based reflections, a low raking sun with a cool rim light, bloom on hot spots, a cold grade with grain and
+vignette, and contact shadows. Contact shadows are on by default with a mouse and off on touch devices; add `?hq` or `?lq` to force.
+Soldiers are sculpted once at start-up as single surfaces (`src/lab4/sdf.js`), skinned to the game's ten-bone rig (`src/soldier.js`)
+so they animate and ragdoll, with hard kit mounted on the bones.
+
 ## Under the hood
 - Rooms are built as you reach them and torn down behind you, so only two are ever live (roughly 5,000–8,500 cover pieces at a time)
 - Cover is many small hidden pieces under seamless textures; anything no longer connected to the ground falls. Walls are four layers

@@ -13,16 +13,26 @@ import { explode, updateGrenades, vibrate } from './combat.js';
 import { spawnRoomEnemies, updateMission, setFreeWalk, startAtRoom } from './mission.js';
 import { Chase } from './chase.js';
 import { ui } from './ui.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { finishPass } from './lab2/post.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
-let renderer, camera, last = 0, running = false;
+let renderer, camera, last = 0, running = false, composer, renderPass, aoPass, fin, envMap;
+// contact shadows are the expensive part of the look: on by default with a mouse, off on touch devices (add ?hq or ?lq to force)
+const HQ = location.search.includes('hq') || (!location.search.includes('lq') && !matchMedia('(pointer: coarse)').matches);
 const focus = new THREE.Vector3(-22, 3, 0), camDir = new THREE.Vector3(-0.28, 0.95, 1).normalize();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 
 function newGame(quick, startAt) {
   for (const k of Object.keys(G)) if (k !== 'world' && k !== 'camera') delete G[k];
   const scene = G.scene = new THREE.Scene(); G.camera = camera; G.time = 0;
+  scene.environment = envMap; scene.environmentIntensity = 0.3; renderPass.scene = scene; if (aoPass) aoPass.scene = scene;
   G.covers = []; G.slots = []; G.enemies = []; G.ragdolls = []; G.grenades = []; G.nadeMode = false; G.alert = false; G.freeWalk = false; G.ui = ui;
   createWorld(); G.nav = new Nav(ARENA.minX, ARENA.maxX, ARENA.minZ, ARENA.maxZ, 0.5);
   G.fx = new FX(scene); G.chunks = new Chunks(scene); G.props = new Props(scene);
@@ -42,7 +52,7 @@ function newGame(quick, startAt) {
   Object.assign(S, { phase: 'intro', step: 0, t: 0, endT: -1, quick, stopT: 0, slowT: 0, room: 0, roomLive: false, nextT: 0, obj: null, objAction: null, hasAsset: false, cs: 0, ct: 0, tv: 0, boardAsk: false, fading: false, dog: null, truck: null, dist: 0, camRot: 0, camRotCur: 0 });
   if (!startAt) S.t0 = performance.now();
   ui.combatHud(false); ui.clearAction(); ui.movePrompt(); $('end').style.display = 'none';
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, renderer, composer };
   if (startAt === 'chase') { startChase(); return; }
   if (startAt && startAt.startsWith('room')) { startAtRoom(+startAt.slice(4)); ui.combatHud(true); focus.copy(G.player.ch.pos); return; }
   buildRoom(0); spawnRoomEnemies(0);
@@ -50,7 +60,7 @@ function newGame(quick, startAt) {
   ui.objective('Insertion');
   if (!quick) ui.banner('SECTOR 9', 'Kessler freight compound · 17:42', 3.5);
   focus.set(-28, 6, 0);
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, renderer, composer };
 }
 
 function startChase() {
@@ -107,7 +117,7 @@ function updateCamera(rdt) {
     updateWallCuts(camDir, G.player.ch.pos);
   }
   // sun and its shadow frustum travel with the view
-  const sun = G.sun; sun.target.position.set(Math.round(focus.x), 0, Math.round(focus.z)); sun.position.set(sun.target.position.x - 20, 34, sun.target.position.z + 16); sun.target.updateMatrixWorld();
+  const sun = G.sun; sun.target.position.set(Math.round(focus.x), 0, Math.round(focus.z)); sun.position.set(sun.target.position.x - 30, 26, sun.target.position.z + 14); sun.target.updateMatrixWorld(); // low, raking light
   const tr = G.fx.trauma * G.fx.trauma, t = performance.now() * 0.001;
   camera.position.x += Math.sin(t * 71) * tr * 0.55; camera.position.y += Math.sin(t * 83 + 1) * tr * 0.55; camera.rotation.z += Math.sin(t * 67 + 2) * tr * 0.02;
 }
@@ -192,8 +202,9 @@ function bindInput() {
   $('walkbtn').addEventListener('click', () => { const P = G.player; if (!P || !P.control || P.dead || P.gunner) return; setFreeWalk(!G.freeWalk); audio.click(); });
 }
 function resize() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(innerWidth, innerHeight, false);
+  const pr = Math.min(devicePixelRatio || 1, HQ ? 2 : 1.5); renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight); fin.uniforms.uRes.value.set(innerWidth * pr, innerHeight * pr);
 }
 
 // ---------- main loop ----------
@@ -223,7 +234,7 @@ function frame(now) {
   const rdt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
   let scale = 1; if (S.stopT > 0) { S.stopT -= rdt; scale = S.stopScale; } else if (S.slowT > 0) { S.slowT -= rdt; scale = S.slowScale; }
   const dt = rdt * scale; G.time += dt;
-  try { update(dt, rdt); renderer.render(G.scene, camera); }
+  try { update(dt, rdt); fin.uniforms.uTime.value = now * 0.001; composer.render(); }
   catch (e) { running = false; $('err').textContent = 'Runtime error: ' + (e.stack || e); console.error(e); }
 }
 
@@ -231,10 +242,16 @@ async function boot() {
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
     camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 500);
+    // tactical-realism finish: image-based reflections, contact occlusion, bloom on hot spots, cold grade with grain
+    envMap = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    composer = new EffectComposer(renderer); renderPass = new RenderPass(new THREE.Scene(), camera); composer.addPass(renderPass);
+    if (HQ) { aoPass = new GTAOPass(renderPass.scene, camera, 4, 4); aoPass.blendIntensity = 1; aoPass.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.3, thickness: 1.2, scale: 1.2, samples: 10 }); composer.addPass(aoPass); }
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.28, 0.5, 0.92)); composer.addPass(new OutputPass());
+    fin = finishPass({ sat: 0.9, con: 1.15, low: [0.86, 0.97, 1.08], high: [1.07, 1.0, 0.92], vig: 0.85, grain: 0.035 }); composer.addPass(fin);
     await initPhysics(); ui.init(); bindInput(); resize();
-    S.checkpoint = null; newGame(false); running = false; updateCamera(1); renderer.render(G.scene, camera);
+    S.checkpoint = null; newGame(false); running = false; updateCamera(1); composer.render();
     $('loading').textContent = 'Best in landscape · sound on';
     const go = () => { audio.init(); $('start').style.display = 'none'; last = performance.now(); running = true; S.t0 = performance.now(); };
     $('go').addEventListener('click', go);

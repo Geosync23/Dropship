@@ -18,7 +18,15 @@ export const noise = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), 
 // Naive surface nets: one vertex per cell the surface crosses, quads between neighbouring cells. Smooth normals from the field.
 export function meshSDF(f, min, max, res, uvScale = 1.3) {
   const nx = Math.ceil((max[0] - min[0]) / res) + 1, ny = Math.ceil((max[1] - min[1]) / res) + 1, nz = Math.ceil((max[2] - min[2]) / res) + 1, g = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) g[I(i, j, k)] = f(min[0] + i * res, min[1] + j * res, min[2] + k * res);
+  // narrow band: sample a coarse lattice first and only evaluate the fine grid in blocks the surface can pass through
+  const B = 4, far = B * res * 1.9 + 0.03, at = (i, j, k) => f(min[0] + i * res, min[1] + j * res, min[2] + k * res); g.fill(NaN);
+  const cx = Math.ceil((nx - 1) / B), cy = Math.ceil((ny - 1) / B), cz = Math.ceil((nz - 1) / B), cg = new Float32Array((cx + 1) * (cy + 1) * (cz + 1)), CI = (a, b, c) => a + (cx + 1) * (b + (cy + 1) * c);
+  for (let c = 0; c <= cz; c++) for (let b = 0; b <= cy; b++) for (let a = 0; a <= cx; a++) cg[CI(a, b, c)] = at(Math.min(a * B, nx - 1), Math.min(b * B, ny - 1), Math.min(c * B, nz - 1));
+  for (let c = 0; c < cz; c++) for (let b = 0; b < cy; b++) for (let a = 0; a < cx; a++) {
+    let near = false, v0 = cg[CI(a, b, c)]; for (let q = 0; q < 8 && !near; q++) { const v = cg[CI(a + (q & 1), b + ((q >> 1) & 1), c + (q >> 2))]; if (Math.abs(v) < far || (v < 0) !== (v0 < 0)) near = true; }
+    const i1 = Math.min(a * B + B, nx - 1), j1 = Math.min(b * B + B, ny - 1), k1 = Math.min(c * B + B, nz - 1);
+    for (let k = c * B; k <= k1; k++) for (let j = b * B; j <= j1; j++) for (let i = a * B; i <= i1; i++) { const n = I(i, j, k); if (near) { if (!(g[n] === g[n]) || Math.abs(g[n]) === 9) g[n] = at(i, j, k); } else if (!(g[n] === g[n])) g[n] = v0 < 0 ? -9 : 9; }
+  }
   const vid = new Int32Array(nx * ny * nz).fill(-1), pos = [], idx = [];
   const E = [[0, 0, 0, 1, 0, 0], [0, 1, 0, 1, 1, 0], [0, 0, 1, 1, 0, 1], [0, 1, 1, 1, 1, 1], [0, 0, 0, 0, 1, 0], [1, 0, 0, 1, 1, 0], [0, 0, 1, 0, 1, 1], [1, 0, 1, 1, 1, 1], [0, 0, 0, 0, 0, 1], [1, 0, 0, 1, 0, 1], [0, 1, 0, 0, 1, 1], [1, 1, 0, 1, 1, 1]];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {

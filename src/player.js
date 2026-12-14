@@ -15,6 +15,7 @@ export class Player {
     this.slot = null; this.inCover = false; this.target = null; this.fireHeld = false; this.burstLeft = 0; this.fireCd = 0;
     this.reloadT = 0; this.peeking = false; this.peekHold = 0; this.peekOff = new THREE.Vector3(); this.aimP = new THREE.Vector3(); this.peekH = 1.5; this.peekOK = false; this.peekT = 0; this.lastAim = new THREE.Vector3();
     this.sinceHit = 10; this.sameSlotT = 0;
+    this.wl = new THREE.SpotLight(0xdfeaff, 0, 16, 0.3, 0.6, 1.3); G.scene.add(this.wl, this.wl.target);
     this.ring = makeRing(0x35d6ff, 1.3); this.ring.material.opacity = 0.5; G.scene.add(this.ring);
     this.marker = makeRing(0xffffff, 0.9); this.marker.visible = false; G.scene.add(this.marker);
   }
@@ -148,5 +149,8 @@ export class Player {
     ch.update(dt);
     this.ring.position.set(ch.pos.x, 0.04, ch.pos.z);
     this.marker.rotation.y += dt * 1.5;
+    // weapon light follows the muzzle; it comes up when the rifle does
+    ch.getMuzzle(_m); this.wl.position.copy(_m); _b.set(Math.sin(ch.yaw), -0.04, Math.cos(ch.yaw)); if (ch.aimAt) _b.subVectors(ch.aimAt, _m).normalize();
+    this.wl.target.position.copy(_m).addScaledVector(_b, 6); this.wl.intensity = damp(this.wl.intensity, ch.aimAt ? 34 : 10, 10, dt);
   }
 }

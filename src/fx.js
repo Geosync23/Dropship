@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { G, rand } from './g.js';
 
 const VERT = `
-attribute vec3 offset; attribute float size; attribute vec4 color;
+attribute vec3 offset; attribute float size; attribute vec4 color; attribute vec2 corner;
 varying vec2 vUv; varying vec4 vColor;
-void main(){ vUv = position.xy; vColor = color;
+void main(){ vUv = corner; vColor = color;
   vec4 mv = modelViewMatrix * vec4(offset, 1.0);
-  mv.xy += position.xy * size;
+  mv.xy += corner * size;
   gl_Position = projectionMatrix * mv; }`;
 const FRAG = `
 varying vec2 vUv; varying vec4 vColor;
@@ -21,7 +21,8 @@ class Billboards {
   constructor(cap, additive) {
     this.cap = cap; this.i = 0;
     const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3));
+    // the quad's real corners live in 'corner'; 'position' is degenerate so depth/normal pre-passes (contact shadows) draw nothing for particles
+    g.setAttribute('position', new THREE.Float32BufferAttribute(new Array(12).fill(0), 3)); g.setAttribute('corner', new THREE.Float32BufferAttribute([-.5, -.5, .5, -.5, .5, .5, -.5, .5], 2));
     g.setIndex([0, 1, 2, 0, 2, 3]);
     this.off = new Float32Array(cap * 3); this.sz = new Float32Array(cap); this.col = new Float32Array(cap * 4);
     this.aOff = new THREE.InstancedBufferAttribute(this.off, 3).setUsage(THREE.DynamicDrawUsage);

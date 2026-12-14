@@ -33,23 +33,24 @@ function floorTex() {
 }
 function skyTex() {
   const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d');
-  const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#5f6f7d'); g.addColorStop(0.55, '#98958a'); g.addColorStop(1, '#a89a80'); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
+  const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#1b232c'); g.addColorStop(0.55, '#3a3f44'); g.addColorStop(1, '#6a5a48'); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const bx = (mat, sx, sy, sz, x, y, z, shadow = true) => { const m = new THREE.Mesh(BOX, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; G.scene.add(m); return m; };
 
 export function buildStatic(scene) {
   T.floor ||= floorTex(); T.sky ||= skyTex();
-  scene.background = T.sky; scene.fog = new THREE.Fog(0x9b958a, 60, 170);
-  scene.add(new THREE.HemisphereLight(0xb4c2d2, 0x6a5f52, 1.9));
-  const sun = G.sun = new THREE.DirectionalLight(0xffe0b2, 2.5); scene.add(sun, sun.target);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -34; sc.right = 34; sc.top = 26; sc.bottom = -26; sc.near = 1; sc.far = 110; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: T.floor, roughness: 0.9 })); ground.position.x = 20; ground.receiveShadow = true; scene.add(ground);
-  const far = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), M(0x39393a)); far.position.y = -0.03; far.receiveShadow = true; scene.add(far);
+  scene.background = T.sky; scene.fog = new THREE.Fog(0x2c3036, 55, 170);
+  scene.add(new THREE.HemisphereLight(0x7f95ad, 0x2a231c, 0.95));
+  const sun = G.sun = new THREE.DirectionalLight(0xffcf9a, 3.4); scene.add(sun, sun.target);
+  const rim = new THREE.DirectionalLight(0x8fb8ff, 1.1); rim.position.set(18, 12, -16); scene.add(rim); // cool back light so dark kit separates from the floor
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -34; sc.right = 34; sc.top = 26; sc.bottom = -26; sc.near = 1; sc.far = 110; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: T.floor, color: 0xb0b0b0, roughness: 0.62, metalness: 0.02 })); ground.position.x = 20; ground.receiveShadow = true; scene.add(ground);
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), M(0x26272a)); far.position.y = -0.03; far.receiveShadow = true; scene.add(far);
   const steel = M(0x4a5158, 0.6, 0.3), kerb = M(0x8d8a83), lampM = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffc070, emissiveIntensity: 3 });
   for (const [cx, len] of [[-21, 18], [68.5, 15]]) for (const fz of [-ZW - 0.2, ZW + 0.2]) bx(kerb, len, 0.3, 0.3, cx, 0.15, fz, false);
   for (const lx of [-28, -15, 63, 74]) { bx(steel, 0.16, 7, 0.16, lx, 3.5, -ZW - 0.6); bx(steel, 0.12, 0.12, 2, lx, 6.9, -ZW + 0.3); bx(lampM, 0.3, 0.1, 0.7, lx, 6.8, -ZW + 1.1, false); }
-  const sil = M(0x4d4f52), shed = M(0x5a5f63);
+  const sil = M(0x24272b), shed = M(0x33373b);
   for (const [sx, sz, w, h] of [[-50, -44, 16, 46], [-22, -52, 12, 62], [6, -48, 18, 38], [30, -54, 14, 70], [56, -40, 20, 44], [98, -18, 16, 52], [104, 24, 22, 36], [-72, -18, 18, 40], [80, -50, 18, 58]]) bx(sil, w, h, w, sx, h / 2, sz, false);
   bx(shed, 30, 9, 14, -30, 4.5, -26); bx(shed, 26, 7, 12, 18, 3.5, -28); bx(shed, 22, 8, 12, 56, 4, -27); bx(M(0x70685c), 3, 14, 3, 70, 7, -24);
   G.doors = []; G.rooms = []; G.walls = [];
