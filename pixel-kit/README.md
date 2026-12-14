@@ -104,6 +104,9 @@ These matter more than the shader.
 - Keep ambient light low and coloured (deep blue here); let point lights do the work. Dark-to-bright contrast is what sells night scenes.
 
 **Shapes**
+- Street level carries the detail. Each tower in the demo stands on an open ground floor (`BAYS` in `city.js`): shopfronts with lit
+  interiors, goods, furniture and people, and row houses with stoops and bay windows. A bay is hundreds of small boxes merged into one
+  mesh per material (`bayKit`), so the detail is nearly free to draw. Interiors use `glow()` walls so they read as lit without extra lights.
 - Prefer hard-edged boxes and low-segment cylinders for architecture: they give the outline pass clean lines.
 - Characters need to be **chunkier than real** to survive ~200 lines: head ×1.25, limbs ×1.3. A person is about 14 big pixels tall in the demo.
 - Give every character one glowing or high-contrast feature (visor, hat, umbrella rim) so they separate from the background.
