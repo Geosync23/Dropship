@@ -14,7 +14,7 @@ Add `?chase` to the URL to jump straight to the highway chase.
 rendered live in six looks (gritty day/night, chunky cel day/dusk, ink & halftone, clay diorama) for choosing a visual direction.
 `npx vite build --config vite.styles2.config.js` builds a second page (`styles2.html`) with three separately built directions:
 tactical realism, action cartoon and 3D pixel art (`src/lab2/`).
-`npx vite build --config vite.soldiers.config.js` builds the soldier design review (`soldiers.html`, `src/lab3/`).
+`npx vite build --config vite.soldiers.config.js` builds the soldier design review (`soldiers.html`, `src/lab3/` for skeleton and kit, `src/lab4/sdf.js` for the sculpted bodies).
 
 **`pixel-kit/`** is a separate, self-contained side project: the 3D pixel-art look packaged for reuse, with its own README,
 a neon-city demo scene and a prebuilt single-file demo. See `pixel-kit/README.md`.
