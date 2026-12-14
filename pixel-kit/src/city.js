@@ -42,12 +42,14 @@ for (const [x, z, w, h] of [[-54, -30, 14, 42], [-30, -30, 14, 46], [-8, -34, 16
 
 // ---------- signs ----------
 const text = (str, fg, vertical) => canvasTex(256, (x, s) => { x.clearRect(0, 0, s, s); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; if (vertical) { x.font = 'bold 60px Arial, sans-serif'; [...str].forEach((ch, i) => x.fillText(ch, s / 2, 34 + i * (s - 40) / str.length)); } else { x.font = `bold ${Math.min(120, 420 / str.length)}px Arial, sans-serif`; x.fillText(str, s / 2, s / 2); } });
+// wet-street reflection under a sign: a soft-edged oval, not a hard rectangle
+const sheen = canvasTex(128, (x, s) => { const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); g.addColorStop(0, '#fff'); g.addColorStop(0.35, '#9a9a9a'); g.addColorStop(0.7, '#2e2e2e'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, s, s); });
 const sign = (x, y, z, w, h, str, col, o = {}) => {
   const g = new THREE.Group(); g.position.set(x, y, z); if (o.ry) g.rotation.y = o.ry; scene.add(g); add(g, box(w + 0.2, h + 0.2, 0.25), T(0x12141a)); const frame = add(g, box(w + 0.12, h + 0.12, 0.16), GL(col, 0.9), 0, 0, 0.06);
   add(g, box(w, h, 0.18), T(0x12141a), 0, 0, 0.08); const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: text(str, '#ffffff', o.vertical), color: new THREE.Color(col).multiplyScalar(1.9), transparent: true })); p.position.z = 0.18; g.add(p);
   const p0 = o.power ?? 20, l = new THREE.PointLight(col, p0, 12, 1.5); l.position.set(0, -h * 0.2, 1.6); g.add(l); signLights.push([l, p0]);
-  const pud = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.2, 2.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.17, blending: THREE.AdditiveBlending, depthWrite: false })); pud.position.set(x + (o.px || 0), 0.02, o.pz ?? 0.2); scene.add(pud); puddles.push(pud);
-  if (o.flicker) ticks.push((t) => { const on = Math.sin(t * o.flicker) > -0.86 && Math.sin(t * o.flicker * 2.7) > -0.95; p.visible = frame.visible = on; l.intensity = on ? p0 * K.sign : 2; pud.visible = on; }); return g;
+  const pud = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.5 + 1, 3.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, map: sheen, transparent: true, opacity: 0.17 * 1.5, blending: THREE.AdditiveBlending, depthWrite: false })); pud.position.set(x + (o.px || 0), 0.02, o.pz ?? 0.2); scene.add(pud); puddles.push(pud);
+  if (o.flicker) ticks.push((t) => { const on = Math.sin(t * o.flicker) > -0.86 && Math.sin(t * o.flicker * 2.7) > -0.95; p.visible = frame.visible = on; l.intensity = on ? p0 * K.sign : 2; pud.material.opacity = K.pud * (on ? 1.5 : 0.4); }); return g;
 };
 sign(-13.5, 6.4, -7.3, 1.4, 6.2, 'HOTEL', 0xf065a8, { vertical: true, flicker: 7 }); sign(-4.5, 4.4, -7.3, 6.2, 1.6, 'NOODLES', 0xe89a40, { pz: -1.2 }); sign(6.5, 5.6, -7.3, 4.6, 1.8, 'ARCADE', 0x7fe0d4, { flicker: 3.1, pz: -0.4 });
 sign(14.6, 8.2, -7.3, 1.3, 5.4, 'CLINIC', 0x4fb86a, { vertical: true, power: 14 }); sign(20.5, 4.6, -7.3, 4.4, 1.5, 'PAWN', 0xc83838, { power: 16 });
@@ -163,7 +165,7 @@ const LOOKS = [
 ];
 function setLook(L) {
   for (const [m, base, tex] of reg) { if (tex) m.color.setRGB(...L.tex); else { base.getHSL(_h); if (_h.s < 0.32) m.color.copy(base).lerp(_c.setHSL(INDIGO, Math.max(_h.s, L.nsat), _h.l), L.cast); else m.color.setHSL(_h.h, Math.min(1, _h.s * L.boost), _h.l); } if (m.userData.e) m.emissiveIntensity = m.userData.e * L.emis; }
-  hemi.color.setHex(L.sky); hemi.groundColor.setHex(L.gnd); hemi.intensity = L.hemi; moon.color.setHex(L.moon); moon.intensity = L.moonK; K.sign = L.sign; K.lamp = L.lamp; for (const [l, p0] of signLights) l.intensity = p0 * L.sign; for (const l of lamps) { l.color.setHex(L.lampC); l.intensity = L.lamp; } for (const p of puddles) p.material.opacity = L.pud;
+  hemi.color.setHex(L.sky); hemi.groundColor.setHex(L.gnd); hemi.intensity = L.hemi; moon.color.setHex(L.moon); moon.intensity = L.moonK; K.sign = L.sign; K.lamp = L.lamp; for (const [l, p0] of signLights) l.intensity = p0 * L.sign; for (const l of lamps) { l.color.setHex(L.lampC); l.intensity = L.lamp; } K.pud = L.pud; for (const p of puddles) p.material.opacity = L.pud * 1.5;
   fall.mesh.material.color.setHex(L.rainC); fall.mesh.material.opacity = L.rainA; scene.background.setHex(L.bg); scene.fog.color.setHex(L.fog);
   look.setPalette(PALETTES[L.palette]); look.uniforms.uDither.value = L.dither; look.uniforms.uSat.value = L.sat; look.uniforms.uCon.value = L.con; $('pal') && ($('pal').textContent = `Look: ${L.name}`);
 }
