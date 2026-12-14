@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createPixelLook, PALETTES, toon, glow as GL, isoCamera, beam, rain } from './pixel-look.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createNoirAudio } from './noir-audio.js';
 import { makeCtx, human, rb, cyl, sph, canvasTex, rnd } from './model-kit.js';
 
 const $ = (id) => document.getElementById(id);
@@ -270,8 +271,35 @@ function setLook(L) {
 let pi = 0; setLook(LOOKS[0]); $('pal')?.addEventListener('click', () => { pi = (pi + 1) % LOOKS.length; setLook(LOOKS[pi]); });
 const resize = () => look.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2)); addEventListener('resize', resize); resize();
 const LINES = [150, 230, 320]; let li = 1; $('res')?.addEventListener('click', () => { li = (li + 1) % 3; look.setLines(LINES[li]); $('res').textContent = `Resolution: ${LINES[li]} lines`; });
+// ---------- music: starts on the first tap (browsers only allow sound after a gesture) ----------
+const audio = createNoirAudio(); let wantSound = true; const sndLabel = () => { $('snd') && ($('snd').textContent = `Music: ${audio.on ? 'on' : 'off'}`); };
+const wake = () => { if (wantSound && !audio.on) { audio.start(); sndLabel(); } }; for (const ev of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(ev, wake);
+$('snd')?.addEventListener('click', (e) => { e.stopPropagation(); if (audio.on) { wantSound = false; audio.stop(); } else { wantSound = true; audio.start(); } sndLabel(); });
+
+// ---------- his monologue: typed out in a speech bubble that follows him ----------
+const STORY = [
+  "Forty-one days of rain. The city stopped counting at ten.",
+  "I find people for a living. Mostly the ones who want to be found.",
+  "This morning there was an envelope under my door. No stamp. No name.",
+  "Inside, a key to room nine at the hotel across the street. And a photograph of me.",
+  "Asleep. In a room I have never been in.",
+  "On the back, in my own handwriting: “Don’t trust the clerk.”",
+  "I don’t remember writing it.",
+  "The clerk is right there behind the desk. He hasn’t looked up once.",
+  "The noodle place is closer. A man should eat before he goes to meet himself.",
+];
+const say = $('say'), sayA = $('sayA'), sayB = $('sayB'), headPos = new THREE.Vector3(), S = { i: -1, t0: 2.2, shown: -1 };
+function storyTick(t) {
+  if (!say) return; if (S.i < 0 && t > S.t0) { S.i = 0; S.t0 = t; }
+  if (S.i >= 0 && S.i < STORY.length) { const line = STORY[S.i], n = Math.min(line.length, Math.floor((t - S.t0) * 30)), end = line.length / 30 + 2.0 + line.length * 0.04;
+    if (n !== S.shown) { S.shown = n; sayA.textContent = line.slice(0, n); sayB.textContent = line.slice(n); } say.classList.toggle('on', t - S.t0 < end); if (t - S.t0 > end + 0.55) { S.i++; S.t0 = t; S.shown = -1; } } else say.classList.remove('on');
+  hero.head.getWorldPosition(headPos); headPos.y += 0.45; headPos.project(camera); const w = say.offsetWidth, hx = (headPos.x * 0.5 + 0.5) * innerWidth, hy = (-headPos.y * 0.5 + 0.5) * innerHeight, bx = THREE.MathUtils.clamp(hx + w * 0.18, w / 2 + 10, innerWidth - w / 2 - 12), by = Math.max(say.offsetHeight + 46, hy - 16);
+  say.style.transform = `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px) translate(-50%, -100%) rotate(-1.2deg)`; say.style.setProperty('--tx', `${THREE.MathUtils.clamp(hx - bx + w / 2, 18, w - 18).toFixed(1)}px`);
+}
+$('story')?.addEventListener('click', (e) => { e.stopPropagation(); S.i = -1; S.t0 = 0; S.shown = -1; });
+
 // slow automatic orbit, independent of input: after a few seconds the camera drifts back and forth across its arc to show the scene is 3D
 let orbitDir = 1; const orbit = (t) => { const a = controls.getAzimuthalAngle(), lo = controls.minAzimuthAngle, hi = controls.maxAzimuthAngle; if (a > hi - 0.02) orbitDir = -1; else if (a < lo + 0.02) orbitDir = 1;
   const edge = THREE.MathUtils.smoothstep(Math.min(a - lo, hi - a), 0, 0.2), start = THREE.MathUtils.smoothstep(t, 1.5, 3.5); controls.autoRotate = t > 1.5; controls.autoRotateSpeed = -orbitDir * 0.9 * start * (0.25 + 0.75 * edge); };
-const t0 = performance.now(); let tPrev = 0; (function frame() { requestAnimationFrame(frame); const t = (performance.now() - t0) / 1000, dt = Math.min(0.1, t - tPrev); tPrev = t; for (const f of ticks) f(t); fall(t); if (held) aim(); heroTick(t, dt); const k = 1 - Math.exp(-dt * 3.5), fx = (H.x - controls.target.x) * k, fy = (hero.root.position.y + 3.4 - controls.target.y) * k, fz = (H.z - controls.target.z) * k; controls.target.x += fx; controls.target.y += fy; controls.target.z += fz; camera.position.x += fx; camera.position.y += fy; camera.position.z += fz; lamps[2].intensity = K.lamp * (Math.sin(t * 23) > 0.92 ? 0.3 : 1); orbit(t); controls.update(dt); try { look.render(); } catch (e) { $('err').textContent = String(e.stack || e); } })();
+const t0 = performance.now(); let tPrev = 0; (function frame() { requestAnimationFrame(frame); const t = (performance.now() - t0) / 1000, dt = Math.min(0.1, t - tPrev); tPrev = t; for (const f of ticks) f(t); fall(t); if (held) aim(); heroTick(t, dt); const k = 1 - Math.exp(-dt * 3.5), fx = (H.x - controls.target.x) * k, fy = (hero.root.position.y + 3.4 - controls.target.y) * k, fz = (H.z - controls.target.z) * k; controls.target.x += fx; controls.target.y += fy; controls.target.z += fz; camera.position.x += fx; camera.position.y += fy; camera.position.z += fz; lamps[2].intensity = K.lamp * (Math.sin(t * 23) > 0.92 ? 0.3 : 1); orbit(t); controls.update(dt); camera.updateMatrixWorld(); storyTick(t); try { look.render(); } catch (e) { $('err').textContent = String(e.stack || e); } })();
 window.__city = { look, scene, camera, H, setLook, LOOKS };

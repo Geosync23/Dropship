@@ -9,6 +9,7 @@ the game around it, so it can be copied or pulled into another project as-is.
   You walk a man in a trench coat along it (tap a spot, or press and hold); right-drag or two fingers turn the view, scroll or pinch zooms.
   The **Look** button cycles three looks — `midnight` (blend), `neon` (original) and `rain` (realistic). A look is a palette, a grade,
   a scene tint and a light balance switched together; see `LOOKS` and `setLook()` in `city.js`.
+- `src/noir-audio.js` — the demo's generated noir-synth score (Web Audio only, no samples). Starts on the first tap.
 - `build/index.html` — the demo prebuilt as a single file. Open it in a browser; no server or install needed.
 
 ## Pulling it into another project
