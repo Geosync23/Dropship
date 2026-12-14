@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G, S, GROUP, groups, clamp, damp, ARENA } from './g.js';
-import { initPhysics, createWorld, raycast, MASK_ALL } from './physics.js';
+import { initPhysics, createWorld, raycast, losClear, MASK_ALL } from './physics.js';
 import { Nav } from './nav.js';
 import { FX } from './fx.js';
 import { audio } from './audio.js';
@@ -42,7 +42,7 @@ function newGame(quick, startAt) {
   Object.assign(S, { phase: 'intro', step: 0, t: 0, endT: -1, quick, stopT: 0, slowT: 0, room: 0, roomLive: false, nextT: 0, obj: null, objAction: null, hasAsset: false, cs: 0, ct: 0, tv: 0, boardAsk: false, fading: false, dog: null, truck: null, dist: 0, camRot: 0, camRotCur: 0 });
   if (!startAt) S.t0 = performance.now();
   ui.combatHud(false); ui.clearAction(); ui.movePrompt(); $('end').style.display = 'none';
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt };
   if (startAt === 'chase') { startChase(); return; }
   if (startAt && startAt.startsWith('room')) { startAtRoom(+startAt.slice(4)); ui.combatHud(true); focus.copy(G.player.ch.pos); return; }
   buildRoom(0); spawnRoomEnemies(0);
@@ -50,7 +50,7 @@ function newGame(quick, startAt) {
   ui.objective('Insertion');
   if (!quick) ui.banner('SECTOR 9', 'Kessler freight compound · 17:42', 3.5);
   focus.set(-28, 6, 0);
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt };
 }
 
 function startChase() {
@@ -125,6 +125,15 @@ function aimAt(x, y, retarget) {
   const P = G.player, hit = pixelHit(x, y); if (!hit) return;
   const pt = hit.point.clone(); if (pt.y < 0.05) pt.y = 0.05;
   if (Math.hypot(pt.x - P.ch.pos.x, pt.z - P.ch.pos.z) < 1.6) return;
+  // You touched a hostile, but from the trooper's position that spot is behind their cover: walk the aim up the body
+  // (the touched point, a little higher, chest, head) until there is a clear line. Exposed head and shoulders get hit.
+  if (hit.info.type === 'char' && !P.gunner) {
+    const ch = hit.info.ch; _a.set(P.ch.pos.x, 1.6, P.ch.pos.z);
+    if (!losClear(_a, pt)) {
+      const top = ch.head(_b).y + 0.06;
+      for (const y of [pt.y + 0.2, pt.y + 0.4, ch.chest(_c).y, pt.y + 0.6, top - 0.12, top]) { if (y <= pt.y || y > top) continue; _c.set(ch.pos.x * 0.5 + pt.x * 0.5, y, ch.pos.z * 0.5 + pt.z * 0.5); if (losClear(_a, _c)) { pt.copy(_c); break; } }
+    }
+  }
   const until = G.time + 0.5; P.orderFire({ alive: () => P.fireHeld || G.time < until, aimPoint: (out) => out.copy(pt) }, true, retarget);
 }
 function coverUnder(x, y) {
