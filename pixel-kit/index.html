@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Pixel look — neon street</title>
-<meta name="claude:search" content="A rainy street in a dystopian future megacity, shown as animated 3D pixel art. Neon signs flicker, flying cars and an elevated train pass, pedestrians walk under umbrellas, steam rises from vents and a police cruiser flashes. Drag to turn the view slightly; two buttons change the pixel resolution and the colour palette. A cyberpunk pixel-art diorama and a demo of a reusable rendering style.">
+<meta name="claude:search" content="A rainy street in a dystopian future megacity, shown as animated 3D pixel art. Neon signs flicker, flying cars and an elevated train pass, pedestrians walk under umbrellas, steam rises from vents and a police cruiser flashes. Drag to turn the view, scroll or pinch to zoom, and right-drag or two-finger drag to move along the street; two buttons change the pixel resolution and the colour palette. A cyberpunk pixel-art diorama and a demo of a reusable rendering style.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #07070f; font-family: "Arial Narrow", "Roboto Condensed", Arial, sans-serif; -webkit-user-select: none; user-select: none; }
@@ -16,8 +16,8 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="title">Pixel look · neon street</div>
-<div id="ui"><button id="res">Resolution: 230 lines</button><button id="pal">Palette: neon city</button></div>
+<div id="title">Pixel look · neon street<br><span style="opacity:.7;letter-spacing:.08em;font-size:11px">drag: turn · scroll / pinch: zoom · right-drag / two fingers: move</span></div>
+<div id="ui"><button id="res">Resolution: 230 lines</button><button id="pal">Palette: rain city</button></div>
 <div id="err"></div>
 <script type="module" src="./src/city.js"></script>
 </body>

@@ -42,7 +42,7 @@ const camera = isoCamera(27, new THREE.Vector3(0, 7, 0));          // 27 world u
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
 renderer.shadowMap.enabled = true;
 
-const look = createPixelLook(renderer, scene, camera, { palette: PALETTES.neonCity, lines: 230 });
+const look = createPixelLook(renderer, scene, camera, { palette: PALETTES.rainCity, lines: 230 });
 addEventListener('resize', () => look.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2)));
 look.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
 
@@ -94,6 +94,9 @@ These matter more than the shader.
 **Palette**
 - Build the palette from **ramps**, not a rainbow: a dark-to-light run for the environment (6–8 steps), then 3–5 step ramps for each
   accent light colour. `neonCity` is indigo ×8, cyan ×4, pink ×5, amber ×5, plus one green and one red for signage.
+  `rainCity` (the demo's default) is the subdued version: a neutral blue-grey ramp ×9 for concrete and asphalt, steel blue, brick and
+  skin tones, with the cyan, pink and amber ramps pulled back a step. Neutral materials under coloured light read more clearly than
+  coloured materials under coloured light.
 - Light the scene **in palette colours**. A lamp whose colour is not on a ramp turns into dithered mud.
 - Keep ambient light low and coloured (deep blue here); let point lights do the work. Dark-to-bright contrast is what sells night scenes.
 
