@@ -52,7 +52,7 @@ function newGame(quick, startAt) {
   Object.assign(S, { phase: 'intro', step: 0, t: 0, endT: -1, quick, stopT: 0, slowT: 0, room: 0, roomLive: false, nextT: 0, obj: null, objAction: null, hasAsset: false, cs: 0, ct: 0, tv: 0, boardAsk: false, fading: false, dog: null, truck: null, dist: 0, camRot: 0, camRotCur: 0 });
   if (!startAt) S.t0 = performance.now();
   ui.combatHud(false); ui.clearAction(); $('end').style.display = 'none';
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, renderer, composer };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer };
   if (startAt === 'chase') { startChase(); return; }
   if (startAt && startAt.startsWith('room')) { startAtRoom(+startAt.slice(4)); ui.combatHud(true); focus.copy(G.player.ch.pos); return; }
   buildRoom(0); spawnRoomEnemies(0);
@@ -60,7 +60,7 @@ function newGame(quick, startAt) {
   ui.objective('Insertion');
   if (!quick) ui.banner('SECTOR 9', 'Kessler freight compound · 17:42', 3.5);
   focus.set(-28, 6, 0);
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, renderer, composer };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer };
 }
 
 function startChase() {
@@ -131,31 +131,31 @@ function setRay(x, y) { ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2
 // (a body, a crate, a wall, the floor), and rounds go precisely there.
 const notMe = (col) => { const i = G.colliderInfo.get(col.handle); return !(i && i.type === 'char' && (i.ch === G.player.ch || i.ch.dead)); };
 function pixelHit(x, y) { setRay(x, y); return raycast(rc.ray.origin, rc.ray.direction, 400, MASK_ALL, notMe); }
+// Elevation is automatic. You choose the bearing and how far out (where you touch); the rifle pitches itself onto whatever part of
+// a hostile on that line is actually exposed. Re-solved every frame while you hold, so when someone pops up over low cover the
+// muzzle rises onto them instead of pouring rounds into the cover in front.
+const _o = new THREE.Vector3(), _t = new THREE.Vector3(), _lo = new THREE.Vector3();
+const clearTo = (o, p) => losClear(o, p) && losClear(o, _lo.set(p.x, p.y - 0.11, p.z)); // must clear the cover's lip, not graze it
+function solveAim(raw, hitCh, out) {
+  const P = G.player; out.copy(raw); if (P.gunner) return out;
+  const ox = P.ch.pos.x, oz = P.ch.pos.z, dx = raw.x - ox, dz = raw.z - oz, len = Math.hypot(dx, dz) || 1, ux = dx / len, uz = dz / len; _o.set(ox, P.inCover ? P.peekH : 1.55, oz);
+  let ch = hitCh && !hitCh.dead ? hitCh : null, bt = 1e9;
+  if (!ch) for (const e of G.enemies) { // first hostile on the bearing, from the trooper out to a couple of metres past the touch
+    if (e.dead || !e.ch.root.visible) continue; const ex = e.ch.pos.x - ox, ez = e.ch.pos.z - oz, t = ex * ux + ez * uz; if (t < 1.6 || t > len + 2.2) continue;
+    if (Math.abs(ex * uz - ez * ux) < 0.36 && t < bt) { bt = t; ch = e.ch; } }
+  if (!ch) return out;
+  if (hitCh && clearTo(_o, raw)) return out; // you touched a part of them he can already hit: leave it exactly there
+  const t = (ch.pos.x - ox) * ux + (ch.pos.z - oz) * uz, cx = (ox + ux * t) * 0.55 + ch.pos.x * 0.45, cz = (oz + uz * t) * 0.55 + ch.pos.z * 0.45, top = ch.head(_b).y + 0.05, mid = ch.chest(_c).y;
+  for (const y of [mid, mid + 0.18, top - 0.14, top - 0.04, mid - 0.25, 0.45]) { if (y > top || y < 0.2) continue; _t.set(cx, y, cz); if (clearTo(_o, _t)) return out.copy(_t); }
+  return out; // nothing of them is exposed: rounds go where you touched
+}
 function aimAt(x, y, retarget) {
   const P = G.player, hit = pixelHit(x, y); if (!hit) return;
-  const pt = hit.point.clone(); if (pt.y < 0.05) pt.y = 0.05;
-  if (Math.hypot(pt.x - P.ch.pos.x, pt.z - P.ch.pos.z) < 1.6) return;
-  // You touched a hostile, but from the trooper's position that spot is behind their cover: walk the aim up the body
-  // (the touched point, a little higher, chest, head) until there is a clear line. Exposed head and shoulders get hit.
-  if (hit.info.type === 'char' && !P.gunner) {
-    const ch = hit.info.ch; _a.set(P.ch.pos.x, 1.6, P.ch.pos.z);
-    if (!losClear(_a, pt)) {
-      const top = ch.head(_b).y + 0.06;
-      for (const y of [pt.y + 0.2, pt.y + 0.4, ch.chest(_c).y, pt.y + 0.6, top - 0.12, top]) { if (y <= pt.y || y > top) continue; _c.set(ch.pos.x * 0.5 + pt.x * 0.5, y, ch.pos.z * 0.5 + pt.z * 0.5); if (losClear(_a, _c)) { pt.copy(_c); break; } }
-    }
-  }
-  // Aiming past a hostile: you set the LINE of fire by touching anywhere beyond them. If that line (seen from above) crosses a
-  // hostile between the trooper and your finger, the shot is raised or lowered onto the part of them he can actually see.
-  // Bearing still has to be right: the line must pass within a body's width.
-  P.aimFinger = hit.point.clone();
-  if (hit.info.type !== 'char' && !P.gunner) {
-    const ox = P.ch.pos.x, oz = P.ch.pos.z, dx = pt.x - ox, dz = pt.z - oz, len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len; let best = null, bt = 1e9;
-    for (const e of G.enemies) { if (e.dead || !e.ch.root.visible) continue; const ex = e.ch.pos.x - ox, ez = e.ch.pos.z - oz, t = ex * ux + ez * uz; if (t < 1.6 || t > len + 0.4) continue; if (Math.abs(ex * uz - ez * ux) < 0.32 && t < bt) { bt = t; best = e; } }
-    if (best) { const ch = best.ch, lx = ox + ux * bt, lz = oz + uz * bt, cx = lx * 0.6 + ch.pos.x * 0.4, cz = lz * 0.6 + ch.pos.z * 0.4, top = ch.head(_b).y + 0.04, mid = ch.chest(_c).y; _a.set(ox, 1.6, oz);
-      for (const y of [mid, top - 0.1, mid + 0.2, mid - 0.25, 0.45]) { if (y > top) continue; _c.set(cx, y, cz); if (losClear(_a, _c)) { pt.copy(_c); break; } } }
-  }
+  const raw = hit.point.clone(); if (raw.y < 0.05) raw.y = 0.05;
+  if (Math.hypot(raw.x - P.ch.pos.x, raw.z - P.ch.pos.z) < 1.6) return;
+  const hitCh = hit.info.type === 'char' ? hit.info.ch : null; P.aimFinger = raw;
   if (!S.tipPast && !P.gunner) { S.tipPast = true; ui.toast('TIP · Touch just PAST a hostile. The line of fire runs from your trooper through your finger, so your thumb stays clear and the shot still lands', 6); }
-  const until = G.time + 0.5; P.orderFire({ alive: () => P.fireHeld || G.time < until, aimPoint: (out) => out.copy(pt) }, true, retarget);
+  const until = G.time + 0.5; P.orderFire({ alive: () => P.fireHeld || G.time < until, aimPoint: (out) => solveAim(raw, hitCh, out) }, true, retarget);
 }
 function coverUnder(x, y) {
   setRay(x, y); const hit = raycast(rc.ray.origin, rc.ray.direction, 200, PICK);

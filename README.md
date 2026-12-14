@@ -36,6 +36,8 @@ Dying restarts the room you fell in (or the chase).
   work across a room cover to cover. Cover that is farther away, or that hostiles are on, is treated as a target: taps there shoot.
 - **Touch and hold (from cover)** – full-auto fire with no lock-on: rounds go to the exact 3D point under your finger.
   The trooper pops over low cover, or slides to the edge of tall cover, and never fires into his own.
+- **Elevation is automatic** – you pick the bearing and distance; the rifle pitches onto the exposed part of any hostile on that line,
+  re-solved every frame, so a hostile popping up over low cover gets hit instead of the cover.
 - **Aim past them** – the line of fire runs from the trooper through your finger. Touch the floor or wall beyond a hostile and, if
   that line crosses them, the shot is placed on the part of them the trooper can see. Your thumb never has to cover the target.
 - **Free walk** (bottom right) – tap the ground to move, no shooting. Switches itself on in the objective room and off when you take cover.
