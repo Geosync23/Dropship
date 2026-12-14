@@ -52,7 +52,7 @@ function newGame(quick, startAt) {
   Object.assign(S, { phase: 'intro', step: 0, t: 0, endT: -1, quick, stopT: 0, slowT: 0, room: 0, roomLive: false, nextT: 0, obj: null, objAction: null, hasAsset: false, cs: 0, ct: 0, tv: 0, boardAsk: false, fading: false, dog: null, truck: null, dist: 0, camRot: 0, camRotCur: 0 });
   if (!startAt) S.t0 = performance.now();
   ui.combatHud(false); ui.clearAction(); $('end').style.display = 'none';
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer, raycast, losClear };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer, raycast, losClear, stalemate };
   if (startAt === 'chase') { startChase(); return; }
   if (startAt && startAt.startsWith('room')) { startAtRoom(+startAt.slice(4)); ui.combatHud(true); focus.copy(G.player.ch.pos); return; }
   buildRoom(0); spawnRoomEnemies(0);
@@ -60,7 +60,7 @@ function newGame(quick, startAt) {
   ui.objective('Insertion');
   if (!quick) ui.banner('SECTOR 9', 'Kessler freight compound · 17:42', 3.5);
   focus.set(-28, 6, 0);
-  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer, raycast, losClear };
+  window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer, raycast, losClear, stalemate };
 }
 
 function startChase() {
@@ -242,12 +242,33 @@ function resize() {
 }
 
 // ---------- main loop ----------
+// Stalemate coach: locked in cover, hostiles alive, and nothing has been hit for a while. Work out why and say so:
+// nobody can be hit from this cover -> move; they can be hit but something hides them from this camera -> rotate.
+const _sv = new THREE.Vector3(), _sd = new THREE.Vector3(), _sp = new THREE.Vector3();
+function stalemate(dt) {
+  const P = G.player, st = (S.stall ??= { t: 0, room: -1, move: 0, rot: 0, slot: null, cam: 0, prog: 0, last: '' });
+  if (st.room !== S.room) Object.assign(st, { room: S.room, move: 0, rot: 0, t: 0 });
+  const live = G.enemies.filter((e) => !e.dead && e.ch.root.visible);
+  if (S.phase !== 'rooms' || !G.alert || !P.inCover || P.dead || G.freeWalk || !live.length) { st.t = 0; return; }
+  if (st.slot !== P.slot || st.cam !== S.camRot || st.prog !== (G.progressT || 0)) { st.slot = P.slot; st.cam = S.camRot; st.prog = G.progressT || 0; st.t = 0; return; }
+  st.t += dt; if (st.t < (st.move + st.rot ? 20 : 14)) return; st.t = 0;
+  const org = P.origins(); G.camera.getWorldDirection(_sd); let canHit = false, canSee = false;
+  for (const e of live) { _sp.set(e.ch.pos.x, 1.5, e.ch.pos.z); // where his head will be when he comes up
+    if (!org.some(([x, h, z]) => losClear(_sv.set(x, h, z), _sp))) continue; canHit = true;
+    if (losClear(_sv.copy(_sp).addScaledVector(_sd, -45), _sp)) canSee = true; }
+  let kind = !canHit ? 'move' : !canSee ? 'rot' : st.last === 'move' ? 'rot' : 'move';
+  if (st[kind] >= 2) kind = kind === 'move' ? 'rot' : 'move'; if (st[kind] >= 2) return; // each reminder at most twice per room
+  st[kind]++; st.last = kind;
+  ui.toast(kind === 'move' ? (canHit ? 'STALEMATE · Double-tap another piece of cover to get a new angle on them' : 'NO ANGLE FROM HERE · Double-tap another piece of cover to get a line on them')
+    : (canSee ? 'STALEMATE · Rotate the view (arrows, top right) to see them from a better side' : 'CAN\'T SEE THEM · Rotate the view (arrows, top right) to look behind what is hiding them'), 5);
+}
 function update(dt, rdt) {
   const P = G.player;
   if (S.phase === 'intro') updateIntro(dt);
   if (S.phase === 'chase' || (S.phase === 'won' && G.chase)) G.chase.update(dt, rdt); else updateMission(dt);
   if (G.ship) G.ship.update(dt);
   P.update(dt);
+  stalemate(dt);
   for (const e of G.enemies) e.update(dt);
   for (const r of G.ragdolls) if (r.dead && !r.disposed) r.syncRagdoll();
   G.director.update(dt);

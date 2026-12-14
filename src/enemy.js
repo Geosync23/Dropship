@@ -70,7 +70,7 @@ export class Enemy {
   }
   takeHit(dmg, point, dir, head, opt = {}) {
     if (this.dead) return;
-    this.hp -= dmg * (head ? 3 : 1); this.suppress = 1.4;
+    this.hp -= dmg * (head ? 3 : 1); this.suppress = 1.4; G.progressT = G.time;
     G.fx.blood(point, dir); audio.impact('flesh'); if (!opt.explosion) G.ui.hitmark(head);
     if (this.hp <= 0) {
       this.dead = true; this.state = 'dead'; this.releaseSlot(); G.director.release(this); this.laser.visible = false; G.scene.remove(this.laser, this.ring);
