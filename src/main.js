@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { G, S, GROUP, groups, clamp, damp, ARENA } from './g.js';
+import { G, S, GROUP, groups, clamp, damp, ARENA, MODE, PIX } from './g.js';
+import { TILT } from './lab5/ptex.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { initPhysics, createWorld, raycast, losClear, MASK_ALL } from './physics.js';
 import { Nav } from './nav.js';
 import { FX } from './fx.js';
@@ -23,6 +25,7 @@ import { finishPass } from './lab2/post.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
+let tilt = null;
 let renderer, camera, last = 0, running = false, composer, renderPass, aoPass, fin, envMap;
 // contact shadows are the expensive part of the look: on by default with a mouse, off on touch devices (add ?hq or ?lq to force)
 const HQ = location.search.includes('hq') || (!location.search.includes('lq') && !matchMedia('(pointer: coarse)').matches);
@@ -53,6 +56,11 @@ function newGame(quick, startAt) {
   if (!startAt) S.t0 = performance.now();
   ui.combatHud(false); ui.clearAction(); $('end').style.display = 'none';
   window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer, raycast, losClear, stalemate };
+  if (MODE === 'room') { // one bay, one trooper, already inside and behind the first cover
+    buildRoom(0); spawnRoomEnemies(0); const P = G.player; S.phase = 'rooms'; S.room = 0; S.checkpoint = 'solo'; S.t0 = performance.now(); P.control = true; P.ch.root.visible = true;
+    let best = null, bd = 1e9; for (const cv of G.covers) { if (cv.wall || cv.room !== 0) continue; for (const sl of cv.slots) { if (sl.normal.x < 0.5 || sl.occupant) continue; const d = Math.hypot(sl.pos.x + 10, sl.pos.z - 2); if (d < bd) { bd = d; best = sl; } } }
+    if (best) { P.slot = best; best.occupant = P; P.ch.pos.copy(best.pos); P.inCover = true; P.ch.yaw = Math.PI / 2; } else P.ch.pos.set(-10.5, 0, 0);
+    ui.combatHud(true); ui.objective('Clear the bay'); focus.copy(P.ch.pos); ui.banner('BAY 4', 'Hold to fire · double-tap nearby cover to move', 3.5); return; }
   if (startAt === 'chase') { startChase(); return; }
   if (startAt && startAt.startsWith('room')) { startAtRoom(+startAt.slice(4)); ui.combatHud(true); focus.copy(G.player.ch.pos); return; }
   buildRoom(0); spawnRoomEnemies(0);
@@ -302,9 +310,10 @@ async function boot() {
     // tactical-realism finish: image-based reflections, contact occlusion, bloom on hot spots, cold grade with grain
     envMap = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
     composer = new EffectComposer(renderer); renderPass = new RenderPass(new THREE.Scene(), camera); composer.addPass(renderPass);
-    if (HQ) { aoPass = new GTAOPass(renderPass.scene, camera, 4, 4); aoPass.blendIntensity = 1; aoPass.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.3, thickness: 1.2, scale: 1.2, samples: 10 }); composer.addPass(aoPass); }
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.28, 0.5, 0.92)); composer.addPass(new OutputPass());
-    fin = finishPass({ sat: 0.9, con: 1.15, low: [0.86, 0.97, 1.08], high: [1.07, 1.0, 0.92], vig: 0.85, grain: 0.035 }); composer.addPass(fin);
+    if (HQ && !PIX) { aoPass = new GTAOPass(renderPass.scene, camera, 4, 4); aoPass.blendIntensity = 1; aoPass.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.3, thickness: 1.2, scale: 1.2, samples: 10 }); composer.addPass(aoPass); }
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), PIX ? 0.35 : 0.28, PIX ? 0.4 : 0.5, PIX ? 0.9 : 0.92)); composer.addPass(new OutputPass());
+    fin = finishPass(PIX ? { sat: 1.15, con: 1.08, vig: 0.6 } : { sat: 0.9, con: 1.15, low: [0.86, 0.97, 1.08], high: [1.07, 1.0, 0.92], vig: 0.85, grain: 0.035 }); composer.addPass(fin);
+    if (PIX) { tilt = new ShaderPass(TILT); tilt.uniforms.uAmt.value = 0.004; composer.addPass(tilt); }
     await initPhysics(); ui.init(); bindInput(); resize();
     S.checkpoint = null; newGame(false); running = false; updateCamera(1); composer.render();
     $('loading').textContent = 'Best in landscape · sound on';

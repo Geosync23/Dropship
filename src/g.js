@@ -1,5 +1,8 @@
 // Shared mutable game context. Rebuilt on every (re)deploy.
 export const G = {};
+// 'room': one combat room in the pixel-textured look (look 7), no insertion and no squad
+export const MODE = (typeof window !== 'undefined' && window.DS_MODE) || '';
+export const PIX = MODE === 'room';
 export const GROUP = { WORLD: 1, CHUNK: 2, PROP: 4, RAGDOLL: 8, HITBOX: 16 };
 export const groups = (member, filter) => ((member << 16) | filter) >>> 0;
 export const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));

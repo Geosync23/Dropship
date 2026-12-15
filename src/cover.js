@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, GROUP, groups, rand, ARENA } from './g.js';
+import { G, GROUP, groups, rand, ARENA, PIX } from './g.js';
 import { RAPIER, addStaticBox } from './physics.js';
 import { audio } from './audio.js';
 
@@ -30,6 +30,18 @@ const TEX = {
     for (let i = 0; i < S; i += 5) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, S); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(S, i); x.stroke(); } speck(x, S, 1500, 80, 255, 0.2); }, 128),
   glass: () => tex((x, S) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, S, S); }, 8),
 };
+// pixel mode: the same surfaces as tiny hand-ruled textures (about 16 px to the metre), unfiltered
+const ptx = (size, draw) => { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); const h = (a, b) => { let n = (a * 374761393 + b * 668265263 + size * 31) | 0; n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) >>> 0) / 4294967295; };
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { x.fillStyle = draw(i, j, h); x.fillRect(i, j, 1, 1); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; };
+const PIXTEX = {
+  concrete: () => ptx(32, (i, j, h) => (j % 16 === 0 ? '#8e8c88' : h(i >> 3, j >> 3) > 0.6 ? '#dedcd6' : h(i, j) > 0.95 ? '#f0eee8' : h(i, j) < 0.04 ? '#a8a6a0' : '#cbc9c3')),
+  brick: () => ptx(32, (i, j, h) => { const r = j >> 2, ii = (i + (r & 1) * 4) & 7; if (j % 4 === 0 || ii === 0) return '#6f6a62'; const k = h((i + (r & 1) * 4) >> 3, r); return j % 4 === 1 ? (k > 0.5 ? '#a8604a' : '#9a5540') : k > 0.7 ? '#94553f' : k > 0.35 ? '#85493a' : '#753f32'; }),
+  wood: () => ptx(16, (i, j, h) => (j % 4 === 0 ? '#5a4630' : i === 0 ? '#8a7454' : j % 4 === 1 ? '#f0e2c6' : h(i >> 1, j) > 0.8 ? '#cdbb98' : '#e2d2b4')),
+  metal: () => ptx(32, (i, j, h) => (j % 16 === 0 || i % 16 === 0 ? '#8a8a8a' : (j % 16 === 1 || i % 16 === 1) ? '#f2f2f2' : (i % 16 === 3 && j % 16 === 3) ? '#8a8a8a' : h(i >> 2, j >> 1) > 0.88 ? '#b89a80' : h(i, j) > 0.94 ? '#eeeeee' : '#d4d4d4')),
+  sand: () => ptx(8, (i, j) => ((i + j) & 1 ? '#ddd2b8' : '#c4b898')),
+  glass: () => ptx(8, () => '#ffffff'),
+};
 const MATS = { concrete: { cap: 2200, tile: 0.5, rough: 0.92 }, brick: { cap: 4600, tile: 1, rough: 0.9 }, wood: { cap: 3000, tile: 1, rough: 0.85 }, metal: { cap: 4200, tile: 0.5, rough: 0.5, metal: 0.25 }, sand: { cap: 500, tile: 2, rough: 1 }, glass: { cap: 300, tile: 1, rough: 0.15, metal: 0.3 } };
 const TCACHE = {};
 const MAX_DYN = 300;
@@ -41,7 +53,7 @@ export class Chunks {
       const geo = new THREE.BoxGeometry(1, 1, 1);
       const rest = new THREE.InstancedBufferAttribute(new Float32Array(d.cap * 3), 3), size = new THREE.InstancedBufferAttribute(new Float32Array(d.cap * 3), 3);
       geo.setAttribute('aRest', rest); geo.setAttribute('aSize', size);
-      const mat = new THREE.MeshStandardMaterial({ roughness: d.rough, metalness: d.metal || 0.02, map: (TCACHE[name] ||= TEX[name]()) });
+      const mat = new THREE.MeshStandardMaterial({ roughness: d.rough, metalness: d.metal || 0.02, map: (TCACHE[name] ||= (PIX ? PIXTEX : TEX)[name]()) });
       mat.onBeforeCompile = (sh) => {
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRest; attribute vec3 aSize; varying vec3 vTp; varying vec3 vTn;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTp = aRest + position * aSize; vTn = normal;');

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, rand } from './g.js';
+import { G, rand, PIX } from './g.js';
 import { addStaticBox } from './physics.js';
 import { buildCover, buildWall, makeSlots, disposeCover } from './cover.js';
 
@@ -31,6 +31,17 @@ function floorTex() {
   for (let i = 0; i < 120; i++) { const cx = px(-12) + Math.random() * sx * 72, cy = pz(-ZW) + Math.random() * sz * 21, r = 8 + Math.random() * 50; const g = x.createRadialGradient(cx, cy, 1, cx, cy, r); g.addColorStop(0, 'rgba(30,26,20,0.38)'); g.addColorStop(1, 'rgba(30,26,20,0)'); x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+// pixel mode floor: 16 px to the metre, tiles and lane lines drawn pixel by pixel, unfiltered
+function pixFloor() {
+  const K = 16, Wd = 120 * K, H = 40 * K, c = document.createElement('canvas'); c.width = Wd; c.height = H; const x = c.getContext('2d'), img = x.createImageData(Wd, H), d = img.data;
+  const hs = (a, b) => { let n = (a * 374761393 + b * 668265263) | 0; n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) >>> 0) / 4294967295; };
+  const IN = [[0x2a, 0x2d, 0x38], [0x3a, 0x3e, 0x4a], [0x4f, 0x53, 0x60], [0x63, 0x66, 0x6e], [0x7a, 0x7c, 0x82]], OUT = [[0x12, 0x13, 0x18], [0x1a, 0x1c, 0x22], [0x22, 0x25, 0x2c], [0x2c, 0x2f, 0x36], [0x36, 0x39, 0x40]];
+  for (let j = 0; j < H; j++) for (let i = 0; i < Wd; i++) { const wx = i / K - 40, wz = j / K - 20, inside = ROOMS.some((r) => wx >= r.x0 && wx <= r.x1) && Math.abs(wz) <= ZW;
+    let l = 2 + (hs(i >> 4, j >> 4) > 0.6 ? 1 : 0) + (hs(i, j) > 0.96 ? 1 : 0) - (hs(i, j) < 0.04 ? 1 : 0); if (i % 16 === 0 || j % 16 === 0) l = 0; if (hs(i >> 5, j >> 5) > 0.9 && hs(i >> 1, j >> 1) > 0.5) l -= 1;
+    let p = (inside ? IN : OUT)[Math.max(0, Math.min(4, l))]; if (inside && Math.abs(Math.abs(wz) - 2.2) < 0.07 && ((i >> 4) % 3) && hs(i >> 2, j) > 0.2) p = [0xd0, 0xa2, 0x30];
+    const o = (j * Wd + i) * 4; d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2]; d[o + 3] = 255; }
+  x.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t;
+}
 function skyTex() {
   const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d');
   const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#1b232c'); g.addColorStop(0.55, '#3a3f44'); g.addColorStop(1, '#6a5a48'); x.fillStyle = g; x.fillRect(0, 0, 4, 256);
@@ -39,13 +50,16 @@ function skyTex() {
 const bx = (mat, sx, sy, sz, x, y, z, shadow = true) => { const m = new THREE.Mesh(BOX, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; G.scene.add(m); return m; };
 
 export function buildStatic(scene) {
-  T.floor ||= floorTex(); T.sky ||= skyTex();
-  scene.background = T.sky; scene.fog = new THREE.Fog(0x2c3036, 55, 170);
-  scene.add(new THREE.HemisphereLight(0x7f95ad, 0x2a231c, 0.95));
-  const sun = G.sun = new THREE.DirectionalLight(0xffcf9a, 3.4); scene.add(sun, sun.target);
-  const rim = new THREE.DirectionalLight(0x8fb8ff, 1.1); rim.position.set(18, 12, -16); scene.add(rim); // cool back light so dark kit separates from the floor
+  T.floor ||= PIX ? pixFloor() : floorTex(); T.sky ||= skyTex();
+  scene.background = PIX ? new THREE.Color(0x06080e) : T.sky; scene.fog = PIX ? new THREE.Fog(0x06080e, 70, 150) : new THREE.Fog(0x2c3036, 55, 170);
+  scene.add(PIX ? new THREE.HemisphereLight(0x8aa6d0, 0x2a2c34, 1.5) : new THREE.HemisphereLight(0x7f95ad, 0x2a231c, 0.95));
+  const sun = G.sun = PIX ? new THREE.DirectionalLight(0xc0d8ff, 1.3) : new THREE.DirectionalLight(0xffcf9a, 3.4); scene.add(sun, sun.target);
+  if (PIX) for (const [lx, lz] of [[-6.5, -2.5], [0.5, 3], [6.5, -3]]) { // warm work lamps hanging over the bay
+    const sp = new THREE.SpotLight(0xffc880, 150, 16, 0.85, 0.6, 1.5); sp.position.set(lx, 5.6, lz); sp.target.position.set(lx, 0, lz); sp.castShadow = true; sp.shadow.mapSize.set(1024, 1024); sp.shadow.bias = -0.001; scene.add(sp, sp.target);
+    const bulb = new THREE.Mesh(BOX, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe8a0).multiplyScalar(3) })); bulb.scale.set(0.22, 0.08, 0.22); bulb.position.set(lx, 5.6, lz); scene.add(bulb); }
+  const rim = new THREE.DirectionalLight(PIX ? 0xbfe0ff : 0x8fb8ff, PIX ? 2.0 : 1.1); rim.position.set(18, 12, -16); scene.add(rim); // cool back light so dark kit separates from the floor
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = -34; sc.right = 34; sc.top = 26; sc.bottom = -26; sc.near = 1; sc.far = 110; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: T.floor, color: 0xb0b0b0, roughness: 0.62, metalness: 0.02 })); ground.position.x = 20; ground.receiveShadow = true; scene.add(ground);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: T.floor, color: PIX ? 0xffffff : 0xb0b0b0, roughness: PIX ? 0.9 : 0.62, metalness: 0.02 })); ground.position.x = 20; ground.receiveShadow = true; scene.add(ground);
   const far = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), M(0x26272a)); far.position.y = -0.03; far.receiveShadow = true; scene.add(far);
   const steel = M(0x4a5158, 0.6, 0.3), kerb = M(0x8d8a83), lampM = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffc070, emissiveIntensity: 3 });
   for (const [cx, len] of [[-21, 18], [68.5, 15]]) for (const fz of [-ZW - 0.2, ZW + 0.2]) bx(kerb, len, 0.3, 0.3, cx, 0.15, fz, false);

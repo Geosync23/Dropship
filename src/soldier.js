@@ -1,7 +1,9 @@
+import { tbox } from './lab5/geo.js';
+import { ptex } from './lab5/ptex.js';
 // In-game soldiers. The body is sculpted once per build as a single surface (signed distance field -> mesh), skinned to the
 // game's existing ten-bone rig so it animates and ragdolls, and hard kit (helmet, carrier, pouches, weapon) rides the bones.
 import * as THREE from 'three';
-import { G, rand } from './g.js';
+import { G, rand, PIX } from './g.js';
 import { smin, cap, ell, rbox, noise, meshSDF } from './lab4/sdf.js';
 import { loft, rb, cyl, sph, carbine, canvasTex, rnd } from './lab3/body.js';
 
@@ -69,7 +71,34 @@ function buildBody(ch, K) {
 const SKIN = [0xc9966e, 0xb98a66, 0x9c6a42, 0x7a5236, 0x5a3c28], HAIR = [0x1a1512, 0x2e2118, 0x4a3320, 0x111111], TOPS = [0x23252a, 0x2c3138, 0x3a2a24, 0x2f3528, 0x3d3a34, 0x1b1c1f, 0x42312a], LEGS = [0x23262c, 0x34352f, 0x2a2420];
 function randomOutfit() { return { skin: pick(SKIN), hair: pick(HAIR), top: pick(TOPS), denim: Math.random() < 0.5, pants: pick(LEGS), head: pick(['beanie', 'beanie', 'cap', 'balaclava', 'bandana', 'hair', 'hood']), rig: Math.random() < 0.6, bulk: Math.random() < 0.3 ? 1.12 : 1.05 }; }
 
+// Pixel mode: angular bodies in pixel-art textures, rigid on the same ten-part rig (so animation, hit boxes and ragdolls are unchanged).
+const PMAT = {}; const pm = (slot) => PMAT[slot] ||= slot === 'f_accent' ? new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc23a).multiplyScalar(1.6) }) : slot === 'h_accent' ? new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3b30).multiplyScalar(2.2) })
+  : new THREE.MeshStandardMaterial({ map: ptex({ f_cloth: 'navy', f_armor: 'olive', h_cloth: 'coal', h_armor: 'steel', skin: 'skin' }[slot] || 'dark'), roughness: 0.9, flatShading: true });
+const ctb = (w1, d1, w2, d2, h) => tbox(w1, d1, w2, d2, h).translate(0, -h / 2, 0);
+function dressPix(ch) {
+  const s = ch.parts, t = ch.team === 'player' ? 'f' : 'h', b = t === 'f' ? 1.08 : 1.12; ch.outfit = { bulk: 1.05 }; ch.skin = { mesh: new THREE.Object3D(), bones: [], names: [] };
+  const add = (parent, geo, slot, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, pm(slot)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+  const C = t + '_cloth', A = t + '_armor', K = t + '_gear', X = t + '_accent';
+  add(s.pelvis.mesh, ctb(0.30 * b, 0.20 * b, 0.34 * b, 0.22 * b, 0.22), C); add(s.pelvis.mesh, ctb(0.36 * b, 0.25 * b, 0.36 * b, 0.25 * b, 0.07), K, 0, 0.07, 0);
+  const tm = s.torso.mesh; add(tm, ctb(0.32 * b, 0.21 * b, 0.56 * b, 0.26 * b, 0.5), C); add(tm, ctb(0.37 * b, 0.28 * b, 0.5 * b, 0.31 * b, 0.33), A, 0, 0.03, 0.01); add(tm, ctb(0.2, 0.07, 0.22, 0.06, 0.13), K, 0, -0.13, 0.16 * b);
+  if (t === 'f') { add(tm, ctb(0.28, 0.14, 0.24, 0.11, 0.36), K, 0, 0.04, -0.2 * b); add(tm, ctb(0.03, 0.03, 0.03, 0.03, 0.34), K, 0.1, 0.36, -0.2 * b); add(tm, ctb(0.14, 0.02, 0.14, 0.02, 0.07), X, 0, 0.13, 0.17 * b); }
+  else add(tm, ctb(0.24, 0.08, 0.2, 0.06, 0.22), K, 0, 0.06, -0.17 * b);
+  const hd = s.head.mesh; add(hd, ctb(0.1, 0.1, 0.11, 0.11, 0.08), t === 'f' ? 'skin' : K, 0, -0.11, 0);
+  if (t === 'f') { add(hd, ctb(0.15, 0.17, 0.17, 0.2, 0.13), 'skin', 0, -0.02, 0.005); add(hd, ctb(0.21, 0.25, 0.16, 0.18, 0.12), A, 0, 0.1, -0.01); add(hd, ctb(0.22, 0.06, 0.22, 0.06, 0.05), K, 0, 0.045, 0.09); add(hd, ctb(0.16, 0.03, 0.16, 0.03, 0.045), X, 0, 0.03, 0.112);
+    for (const sg of [-1, 1]) add(hd, ctb(0.05, 0.09, 0.05, 0.09, 0.1), K, sg * 0.105, 0.0, 0); }
+  else { add(hd, ctb(0.17, 0.19, 0.2, 0.23, 0.16), A, 0, -0.01, 0); add(hd, ctb(0.2, 0.23, 0.13, 0.15, 0.1), A, 0, 0.12, 0); add(hd, ctb(0.15, 0.02, 0.15, 0.02, 0.028), X, 0, 0.02, 0.108); add(hd, ctb(0.09, 0.07, 0.07, 0.05, 0.07), K, 0, -0.06, 0.09); }
+  for (const n of ['L', 'R']) { const sg = n === 'L' ? 1 : -1;
+    add(s['uarm' + n].mesh, ctb(0.095 * b, 0.095 * b, 0.118 * b, 0.118 * b, 0.3), C); add(s['uarm' + n].mesh, ctb(0.15 * b, 0.17 * b, 0.11 * b, 0.13 * b, 0.09), A, sg * 0.02, 0.13, 0);
+    add(s['larm' + n].mesh, ctb(0.075 * b, 0.075 * b, 0.095 * b, 0.095 * b, 0.3), C); add(s['larm' + n].mesh, ctb(0.07, 0.09, 0.085, 0.1, 0.1), K, 0, -0.19, 0);
+    add(s['uleg' + n].mesh, ctb(0.125 * b, 0.13 * b, 0.165 * b, 0.18 * b, 0.46), C); add(s['uleg' + n].mesh, ctb(0.09, 0.14, 0.09, 0.14, 0.17), K, sg * 0.085 * b, -0.04, 0);
+    add(s['lleg' + n].mesh, ctb(0.1 * b, 0.1 * b, 0.125 * b, 0.125 * b, 0.46), C); add(s['lleg' + n].mesh, ctb(0.12, 0.05, 0.1, 0.04, 0.11), A, 0, 0.16, 0.06 * b); add(s['lleg' + n].mesh, ctb(0.12, 0.27, 0.11, 0.17, 0.12), K, 0, -0.2, 0.05); }
+  const gp = new THREE.Group(); gp.rotation.x = Math.PI / 2; gp.position.set(0.02, 0.07, 0.125); s.larmR.mesh.add(gp);
+  for (const [w, h, d, y, z] of [[0.05, 0.075, 0.42, -0.04, 0.22], [0.03, 0.03, 0.32, 0, 0.7], [0.045, 0.06, 0.22, -0.045, -0.1], [0.035, 0.17, 0.06, -0.14, 0.28], [0.04, 0.045, 0.12, 0.035, 0.25]]) add(gp, new THREE.BoxGeometry(w, h, d), 'gun', 0, y, z);
+  ch.muzzle = new THREE.Object3D(); ch.muzzle.position.set(0, 0, 0.88); gp.add(ch.muzzle); ch.lamp = new THREE.Object3D(); ch.lamp.position.set(0, -0.03, 0.6); gp.add(ch.lamp);
+}
+
 export function dressSoldier(ch) {
+  if (PIX) return dressPix(ch);
   const M = assets(), s = ch.parts, T = ch.team === 'player', o = ch.outfit = T ? { trooper: true, bulk: 1.05 } : randomOutfit(), key = o.bulk.toFixed(2), B = (BODY[key] ||= buildBody(ch, o.bulk));
   const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; parent.add(me); return me; };
   const band = (parent, y0, y1, rx, rz, mat, oz = 0) => add(parent, loft([[y0, rx, rz, 0, oz], [(y0 + y1) / 2, rx * 1.01, rz * 1.01, 0, oz], [y1, rx, rz, 0, oz]], 18), mat);

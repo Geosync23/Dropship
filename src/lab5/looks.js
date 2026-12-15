@@ -9,6 +9,7 @@ import { finishPass } from '../lab2/post.js';
 import { createPixelLook, toon, glow } from '../../pixel-kit/src/pixel-look.js';
 import { buildSet, fireLines, box, CAST } from './geo.js';
 import { createPixelScene, makeSprite } from './sprites.js';
+import { ptex, TILT } from './ptex.js';
 
 const ortho = (h, dir, target) => { const c = new THREE.OrthographicCamera(-1, 1, h / 2, -h / 2, 0.1, 200); c.position.copy(target).addScaledVector(new THREE.Vector3(...dir).normalize(), 60); c.lookAt(target); return c; };
 function chain(renderer, scene, camera, { bloom, fin, extra } = {}) {
@@ -99,16 +100,6 @@ export const pixel2d = { info: { id: 'pixel', name: 'True pixel', kind: '2D pixe
     resize(); return { resize, tick(t) { sc.draw(ctx, t); } }; } };
 
 // ============ 5. HD-2D ============
-function ptex(kind) {
-  const N = 32, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), h = (a, b) => { let n = (a * 374761393 + b * 668265263 + kind.length * 7919) | 0; n = (n ^ (n >> 13)) * 1274126177; return ((n ^ (n >> 16)) >>> 0) / 4294967295; };
-  const R = { floor: ['#2a2d38', '#3a3e4a', '#4f5360', '#63666e'], wall: ['#243044', '#31425a', '#435a74', '#56708c'], concrete: ['#4a4e58', '#6a6e76', '#868a8e', '#9a9c9c'], wood: ['#4a2c1c', '#7a4a26', '#a9703a', '#c08a4a'], wood2: ['#2c4430', '#426a48', '#5f9068', '#74a47c'], metal: ['#22262e', '#343a46', '#4a5262', '#5c6676'], teal: ['#163a40', '#1f5a5e', '#2f8f86', '#3aa39a'], carton: ['#5a5236', '#8a7e52', '#b8aa74', '#c8ba88'], dark: ['#0f1116', '#1c1f26', '#2e323c', '#3a3e48'], navy: ['#16223c', '#25365c', '#30487a', '#3a5486'], olive: ['#3e4c38', '#62745a', '#7c8e70', '#95a888'], coal: ['#18181e', '#2a2a32', '#363640', '#40404c'], steel: ['#3a3d46', '#5c606c', '#747884', '#8a8e9a'], skin: ['#8a5a44', '#c98a66', '#d8a078', '#eab58c'] }[kind];
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let l = 1 + (h(i >> 3, j >> 3) > 0.55 ? 1 : 0) + (h(i, j) > 0.95 ? 1 : 0) - (h(i, j) < 0.03 ? 1 : 0);
-    if (kind === 'floor' && (i % 16 === 0 || j % 16 === 0)) l = 0; if (kind === 'wall' && (i === 0 || j % 16 === 0)) l = 0; if (kind === 'wall' && i === 1) l = 3; if ((kind === 'wood' || kind === 'wood2') && j % 8 === 0) l = 0; if ((kind === 'wood' || kind === 'wood2') && j % 8 === 1) l = 3; if (kind === 'concrete' && j % 16 === 0) l = 0; if (kind === 'metal' && j % 8 === 0) l = 0; if (kind === 'teal' && (j % 16 < 2)) l = 0;
-    x.fillStyle = R[Math.max(0, Math.min(3, l))]; x.fillRect(i, j, 1, 1); }
-  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.5, 0.5); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-const TILT = { uniforms: { tDiffuse: { value: null }, uAmt: { value: 0.006 }, uAsp: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uAmt, uAsp; varying vec2 vUv; void main(){ float k = smoothstep(0.3, 0.52, abs(vUv.y - 0.5)) * uAmt; if (k < 0.0004) { gl_FragColor = texture2D(tDiffuse, vUv); return; } vec3 c = vec3(0.0); float n = 0.0; for (int i = 0; i < 16; i++) { float a = float(i) * 2.399963, r = sqrt((float(i) + 0.5) / 16.0); c += texture2D(tDiffuse, vUv + vec2(cos(a) / uAsp, sin(a)) * r * k).rgb; n += 1.0; } gl_FragColor = vec4(c / n, 1.0); }` };
 const HD = [{ id: 'hd2d', name: 'HD-2D', kind: 'Pixel art in 3D', desc: 'Hand-drawn pixel sprites standing in a real 3D set. The room is 3D geometry with pixel-art textures, so it keeps real lights, shadows, muzzle-flash lighting, bloom and a tilt-shift blur, and the physics destruction still works. Characters are flat sprites, so they need frames drawn for each facing.', cost: 'Cost: medium' },
   { id: 'hd3d', name: 'HD-2D · 3D cast', kind: 'Pixel art in 3D', desc: 'Look 5 with the sprites swapped for full 3D characters. They wear the same pixel-art textures as the room and are lit by the same lamps and muzzle flashes, so they cast real shadows, can be seen from any side and can ragdoll. Drag to turn the camera all the way round.', cost: 'Cost: medium' }];
 const hdBuild = (solid) => function (renderer) {
