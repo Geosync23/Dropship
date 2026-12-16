@@ -53,8 +53,10 @@ export class Player {
     if (best) this.orderCover(best, this.ch.pos);
   }
   // the rifle only comes up from cover
-  orderFire(target, hold = true, retarget = false) { if (!this.control || this.dead || !(this.inCover || this.gunner)) return; this.target = target; if (!retarget) this.burstLeft = 3; this.fireHeld = hold; G.alert = true; if (this.ammo <= 0 && this.reloadT <= 0) this.reload(); }
+  orderFire(target, hold = true, retarget = false) { if (!this.control || this.dead || !(this.inCover || this.gunner || this.onRun())) return; this.target = target; if (!retarget) this.burstLeft = 3; this.fireHeld = hold; G.alert = true; if (this.ammo <= 0 && this.reloadT <= 0) this.reload(); }
   releaseFire() { this.fireHeld = false; }
+  // running between cover: he can fire from the hip, badly
+  onRun() { return !this.inCover && !!this.slot && this.ch.path.length > 0 && !(this.dodgeT > 0); }
   // Dive clear: away from the nearest live grenade if there is one, otherwise away from the hostiles. Leaves you in the open.
   dodge() {
     if (!this.control || this.dead || this.gunner || this.dodgeT > 0 || this.cdT > 0) return;
@@ -115,7 +117,7 @@ export class Player {
     const ch = this.ch;
     if (this.gunner) _a.copy(G.camera.position); else _a.set(ch.pos.x, this.inCover ? this.peekH : 1.5, ch.pos.z); // door gunner: what you touch is what you hit
     _d.subVectors(this.aimP, _a).normalize();
-    const sp = 0.003 + Math.min(0.01, this.heat * 0.0016); this.heat = Math.min(8, (this.heat || 0) + 1); _d.x += rand(-sp, sp); _d.y += rand(-sp, sp) * 0.6; _d.z += rand(-sp, sp); _d.normalize();
+    const sp = !this.inCover && !this.gunner ? 0.075 + Math.min(0.04, this.heat * 0.005) : 0.003 + Math.min(0.01, this.heat * 0.0016); this.heat = Math.min(8, (this.heat || 0) + 1); _d.x += rand(-sp, sp); _d.y += rand(-sp, sp) * 0.6; _d.z += rand(-sp, sp); _d.normalize();
     ch.getMuzzle(_m); if (!this.gunner && _m.y < _a.y - 0.12) _m.copy(_a).addScaledVector(_d, 0.65); // gun is held up over the cover
     fireBullet({ origin: _a, dir: _d, team: 'player', dmg: 36, chunkDmg: 34, muzzle: _m });
     G.fx.muzzle(_m, _d, 1); _b.set(-Math.cos(ch.yaw), 0, Math.sin(ch.yaw)); G.fx.casing(_m, _b);
@@ -164,6 +166,7 @@ export class Player {
           this.peeking = true;
         }
       }
+      if (!this.inCover && !this.onRun()) { this.fireHeld = false; this.burstLeft = 0; } // stopped in the open: the rifle comes down
       const up = !this.inCover || this.peekOK; ch.raise = this.inCover && this.peekOK && this.peekH > 1.6;
       const settled = !this.inCover || Math.hypot(ch.pos.x - this.slot.pos.x - this.peekOff.x, ch.pos.z - this.slot.pos.z - this.peekOff.z) < 0.22;
       if (up && ch.crouchT < 0.4 && ch.aimT > 0.7 && settled && this.fireCd <= 0 && (!this.inCover || this.clearFrom(ch.pos.x, this.peekH, ch.pos.z, this.aimP))) this.shoot();

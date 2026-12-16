@@ -52,3 +52,9 @@ export function losDist(a, b) {
   return h && h.t < len - 0.05 ? h.t : Infinity;
 }
 export const losClear = (a, b) => losDist(a, b) === Infinity;
+// Sight, as opposed to a bullet's path: also stopped by smoke.
+export function sightClear(a, b) {
+  if (!losClear(a, b)) return false;
+  for (const c of G.smokes || []) { if (c.r < 1.5) continue; const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.z - a.z) * dz) / L2)), px = a.x + dx * t - c.x, pz = a.z + dz * t - c.z; if (px * px + pz * pz < c.r * c.r) return false; }
+  return true;
+}

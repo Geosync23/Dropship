@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G, rand, damp, clamp, ARENA } from './g.js';
 import { Character } from './character.js';
-import { losClear, losDist } from './physics.js';
+import { losClear, losDist, sightClear } from './physics.js';
 import { fireBullet, findPeek, throwGrenade } from './combat.js';
 import { audio } from './audio.js';
 import { makeRing } from './fx.js';
@@ -10,7 +10,9 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3
 const laserGeo = new THREE.BoxGeometry(1, 1, 1);
 // What the squad knows: the player's last SEEN or HEARD position. Walls and intact cover block sight like they block bullets.
 const intel = () => (G.intel ||= { pos: new THREE.Vector3(), t: -99, known: false });
-const aimPt = (out) => { const I = intel(); return G.time - I.t < 0.45 ? G.player.ch.chest(out) : out.set(I.pos.x, 1.0, I.pos.z); };
+// aim at the man himself only while someone can actually see him; otherwise at where he was last seen
+const aimPt = (out) => { const I = intel(); return G.time - (I.sawT ?? -99) < 0.45 ? G.player.ch.chest(out) : out.set(I.pos.x, 1.0, I.pos.z); };
+const sawMe = (e, within = 2.2) => G.time - (e.seeT ?? -99) < within;
 const _Z = new THREE.Vector3(0, 0, 1);
 
 export class Enemy {
@@ -91,6 +93,10 @@ export class Enemy {
     const ch = this.ch;
     if (this.dead) { ch.update(dt); return; }
     const P = G.player; this.suppress = Math.max(0, this.suppress - dt * 0.5); this.reevalT = (this.reevalT ?? 4) - dt;
+    if (this.state !== 'wait') ch.root.visible = !this.hidden; // only drawn while the player can see him
+    if (this.stunT > 0 && this.state !== 'wait') { // blinded or staggered: doubled over, not shooting, not moving
+      this.stunT -= dt; if (this.state === 'aim' || this.state === 'fire' || this.state === 'throw') this.toCover(0.6); this.laser.visible = false; this.peek = false; G.director.release(this); ch.aimAt = null; ch.crouch = true;
+      ch.flinch.x = 0.55 + Math.sin(G.time * 9 + ch.phase) * 0.12; ch.flinch.z = Math.sin(G.time * 5 + ch.phase) * 0.25; ch.vel.set(0, 0, 0); ch.update(dt); this.ring.visible = ch.root.visible; this.ring.position.set(ch.pos.x, 0.035, ch.pos.z); return; }
     switch (this.state) {
       case 'wait': this.t -= dt; if (this.t <= 0) { this.state = 'exit'; ch.root.visible = true; ch.setPath([this.exit]); } break;
       case 'exit': if (ch.followPath(dt, 4.2)) this.pickSlot(); break;
@@ -103,7 +109,7 @@ export class Enemy {
         if (this.role === 'fodder' && !P.dead) { // wander before contact; after it, mostly run about and blaze away from the open
           this.timer -= dt; if (this.timer > 0) break;
           if (!G.alert) { this.timer = rand(2, 5); if (Math.random() < 0.6) this.roam(); break; }
-          if (Math.random() < 0.55 || G.time - intel().t > 8) { this.timer = rand(0.4, 1.0); this.roam(); break; }
+          if (Math.random() < 0.55 || !sawMe(this)) { this.timer = rand(0.4, 1.0); this.roam(); break; }
           this.state = 'aim'; this.t = rand(0.3, 0.55); this.burst = 3 + ((Math.random() * 3) | 0); this.peek = false; this.peekOff.set(0, 0, 0); aimPt(this.aimP); this.timer = rand(0.4, 1.0); break;
         }
         if (P.dead || !G.alert) break;
@@ -125,7 +131,7 @@ export class Enemy {
       }
       case 'aim':
         ch.crouch = false; aimPt(this.aimP); ch.aimAt = this.aimP; this.t -= dt;
-        if (P.dead) { this.toCover(); break; }
+        if (P.dead || !sawMe(this, 2.6)) { this.toCover(); break; }
         if (ch.crouchT < 0.3) { // laser telegraph
           ch.getMuzzle(_m); _d.subVectors(this.aimP, _m); const L = Math.min(_d.length(), 40); _d.normalize();
           this.laser.visible = true; this.laser.position.copy(_m).addScaledVector(_d, L / 2); this.laser.quaternion.setFromUnitVectors(_Z, _d); this.laser.scale.set(0.02, 0.02, L);
@@ -134,7 +140,7 @@ export class Enemy {
         break;
       case 'fire':
         aimPt(this.aimP); ch.aimAt = this.aimP; this.fireCd -= dt;
-        if (P.dead) { this.toCover(); break; }
+        if (P.dead || !sawMe(this, 3)) { this.toCover(); break; }
         if (this.fireCd <= 0) { this.shoot(); this.burst--; this.fireCd = 0.115; if (this.burst <= 0) this.toCover(); }
         break;
       case 'throw':
@@ -151,19 +157,26 @@ export class Enemy {
   }
 }
 
+const S_entryHide = (e, P) => P.control && !P.gunner && !P.dead && G.time - (e.shownT ?? -99) > 0.9;
 // Squad brain: rations who may shoot, keeps people shifting between cover, and only occasionally pushes the line.
 export class Director {
-  constructor() { this.tokens = new Set(); this.advT = rand(16, 22); this.moveT = rand(5, 7); this.nadeT = 20; this.max = 2; }
-  take(e) { if (!G.alert || G.time - intel().t > 8) return false; if (this.tokens.has(e)) return true; if (this.tokens.size >= this.max) return false; this.tokens.add(e); return true; }
+  constructor() { this.tokens = new Set(); this.advT = rand(16, 22); this.moveT = rand(5, 7); this.nadeT = 20; this.max = 2; this.seeT = 0.7; /* first look only once the physics world has stepped */ }
+  take(e) { if (!G.alert || !sawMe(e)) return false; /* nobody opens fire on a man he cannot see */ if (this.tokens.has(e)) return true; if (this.tokens.size >= this.max) return false; this.tokens.add(e); return true; }
   release(e) { this.tokens.delete(e); }
   update(dt) {
     const P = G.player, I = intel(), all = G.enemies.filter((e) => !e.dead && e.state !== 'wait');
     // sight and sound: someone has to actually see the player (chest or head, past walls and cover) or hear his rifle
     this.seeT = (this.seeT || 0) - dt;
     if (this.seeT <= 0 && all.length && P.control && !P.dead) {
-      this.seeT = 0.2; let seen = G.time - (P.shotT ?? -9) < 0.6; P.ch.chest(_a); P.ch.head(_b);
-      for (const e of all) { if (seen) break; _d.set(e.ch.pos.x, 1.5, e.ch.pos.z); if (_d.distanceTo(_a) < 45 && (losClear(_d, _a) || losClear(_d, _b))) seen = true; }
-      if (seen) { I.pos.copy(P.ch.pos); I.t = G.time; if (!I.known) { I.known = true; G.alert = true; G.ui.callout(all[0].ch, 'CONTACT!'); } }
+      this.seeT = 0.2; let seen = false; P.ch.chest(_a); P.ch.head(_b); const org = P.origins().map(([x, h, z]) => new THREE.Vector3(x, h, z)); org.push(new THREE.Vector3(P.ch.pos.x, 1.7, P.ch.pos.z));
+      for (const e of all) { // each man's own eyes: walls, intact cover and smoke all block them
+        _d.set(e.ch.pos.x, 1.5, e.ch.pos.z); if (!(e.stunT > 0) && _d.distanceTo(_a) < 45 && (sightClear(_d, _a) || sightClear(_d, _b))) { e.seeT = G.time; seen = true; }
+        // and the player's: a hostile is only drawn while the trooper could see him from this cover
+        e.ch.chest(_m); _d.y = 1.62; if (org.some((o) => sightClear(o, _m) || sightClear(o, _d))) e.shownT = G.time; e.hidden = !!S_entryHide(e, P); }
+      const heard = !seen && G.time - (P.shotT ?? -9) < 0.6 && all.some((e) => e.ch.pos.distanceTo(P.ch.pos) < 40);
+      if (seen) { I.pos.copy(P.ch.pos); I.t = I.sawT = G.time; }
+      else if (heard) { I.pos.set(P.ch.pos.x + rand(-2, 2), 0, P.ch.pos.z + rand(-2, 2)); I.t = G.time; } // gunfire gives a rough direction, never a target
+      if ((seen || heard) && !I.known) { I.known = true; G.alert = true; G.ui.callout(all[0].ch, seen ? 'CONTACT!' : 'SHOTS!'); }
     }
     const live = all.filter((e) => e.state !== 'exit'); if (!live.length || P.dead || !G.alert) return;
     this.max = live.length >= 3 ? 2 : 1;
@@ -177,7 +190,7 @@ export class Director {
       const e = ready[0]; if (e.ch.pos.distanceTo(I.pos) > 13) { e.order = 'advance'; e.timer = Math.min(e.timer, 0.4); }
     }
     this.nadeT -= dt;
-    if (this.nadeT <= 0 && P.inCover && P.sameSlotT > 12) {
+    if (this.nadeT <= 0 && P.inCover && P.sameSlotT > 12 && G.time - (I.sawT ?? -99) < 6) {
       const c = ready.filter((e) => { const d = e.ch.pos.distanceTo(I.pos); return d > 8 && d < 20; });
       if (c.length) { const e = c[(Math.random() * c.length) | 0]; e.order = 'grenade'; e.timer = 0; this.nadeT = rand(20, 28); P.sameSlotT = 3; }
     }

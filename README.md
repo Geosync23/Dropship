@@ -66,3 +66,14 @@ so they animate and ragdoll, with hard kit mounted on the bones.
 `src/character.js` rig, animation, ragdoll · `src/enemy.js` AI + squad director · `src/player.js` ·
 `src/combat.js` bullets, explosions, grenades · `src/vehicles.js` dropship, truck ·
 `src/fx.js` particles/debris/tracers · `src/audio.js` synth audio · `src/nav.js` grid A*
+
+## Tactical entry
+
+Every combat room starts behind a closed door.
+
+- **Stack up**: the action button sends the trooper to the wall beside the door.
+- **Plan the breach**: choose Charge (instant, loud, staggers anyone near the door) or Pry bar (two seconds, quiet), toggle a flashbang and a smoke grenade, and tap one of the marked covers inside as your first position.
+- **Breach**: the door opens, the grenades go in, and the trooper runs to the cover you picked. Holding fire works on the run, with a much wider spread.
+- **Sight**: hostiles only fire at a trooper they can personally see. Walls, intact cover and smoke block sight; gunfire gives them a rough direction only. Hostiles are drawn only while the trooper could see them.
+
+`room.html` (built with `npx vite build -c vite.room.config.js`) is a two-room slice of this in the pixel-textured look.

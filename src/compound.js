@@ -77,8 +77,10 @@ function shutter(x, lo, hi) {
   G.nav.block(x - 0.3, x + 1.1, lo, hi, 1);
   return { mesh, body, open: 0, opening: false, lo, hi, x };
 }
-export function openDoor(i) { const d = G.doors[i]; if (!d || d.opening) return; d.opening = true; G.world.removeRigidBody(d.body); G.nav.block(d.x - 0.3, d.x + 1.1, d.lo, d.hi, -1); }
-export function updateDoors(dt) { for (const d of G.doors) if (d && d.opening && d.open < 1) { d.open = Math.min(1, d.open + dt * 0.8); d.mesh.position.y = 1.45 + d.open * 2.7; d.mesh.scale.y = 2.9 * (1 - d.open * 0.88); } }
+export function openShutter(d, speed = 0.8) { if (!d || d.opening) return; d.opening = true; d.speed = speed; G.world.removeRigidBody(d.body); G.nav.block(d.x - 0.3, d.x + 1.1, d.lo, d.hi, -1); }
+export function openDoor(i) { openShutter(G.doors[i]); }
+export function blastDoor(d) { if (!d || d.opening) return; openShutter(d); d.open = 1; d.mesh.visible = false; }
+export function updateDoors(dt) { for (const d of G.doors) if (d && d.opening && d.open < 1) { d.open = Math.min(1, d.open + dt * (d.speed || 0.8)); d.mesh.position.y = 1.45 + d.open * 2.7; d.mesh.scale.y = 2.9 * (1 - d.open * 0.88); } }
 
 const LAYOUT = [
   (C) => { // yard + loading bay
@@ -116,7 +118,7 @@ function jambs(roomObj, wall, X, lo, hi, roomWest, roomEast) {
 export function buildRoom(i) {
   const r = ROOMS[i], room = { i, covers: [], props: [], x0: r.x0, x1: r.x1 }; G.rooms[i] = room;
   const wall = (o) => room.covers.push(buildWall({ ...o, room: i }));
-  if (i === 0) { wall({ axis: 'z', from: -ZW, to: ZW, at: r.x0, out: -1, gap: [-2.6, 2.6] }); G.nav.block(r.x0 - 1.1, r.x0 + 0.3, -ZW - 1, -2.6, 1); G.nav.block(r.x0 - 1.1, r.x0 + 0.3, 2.6, ZW + 1, 1); }
+  if (i === 0) { G.doorW = shutter(r.x0 - 0.8, -2.6, 2.6); wall({ axis: 'z', from: -ZW, to: ZW, at: r.x0, out: -1, gap: [-2.6, 2.6] }); G.nav.block(r.x0 - 1.1, r.x0 + 0.3, -ZW - 1, -2.6, 1); G.nav.block(r.x0 - 1.1, r.x0 + 0.3, 2.6, ZW + 1, 1); }
   wall({ axis: 'x', from: r.x0 - (i === 0 ? 0.8 : 0), to: r.x1 + 0.8, at: -ZW, out: -1 }); wall({ axis: 'x', from: r.x0 - (i === 0 ? 0.8 : 0), to: r.x1 + 0.8, at: ZW, out: 1 });
   wall({ axis: 'z', from: -ZW, to: ZW, at: r.x1, out: 1, gap: r.door });
   G.nav.block(r.x1 - 0.3, r.x1 + 1.1, -ZW - 1, r.door[0], 1); G.nav.block(r.x1 - 0.3, r.x1 + 1.1, r.door[1], ZW + 1, 1);

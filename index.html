@@ -24,6 +24,13 @@
   #banner.on { opacity: 1; }
   #banner h2 { margin: 0; font-size: clamp(18px, 3.6vw, 34px); letter-spacing: .28em; }
   #banner p { margin: 6px 0 0; font-size: 13px; opacity: .85; }
+  #entry { position: absolute; left: 10px; top: 74px; width: min(300px, 44vw); padding: 10px 12px; background: rgba(10,13,18,.86); border-left: 3px solid #35d6ff; display: none; pointer-events: auto; }
+  #entry h3 { margin: 0 0 6px; font-size: 15px; letter-spacing: .22em; color: #35d6ff; }
+  #entry .row { display: flex; gap: 6px; align-items: center; margin: 5px 0; } #entry .row span { width: 62px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
+  #entry button { flex: 1; min-height: 40px; padding: 6px 4px; font: inherit; font-size: 13px; font-weight: bold; letter-spacing: .06em; text-transform: uppercase; color: #dfe6ee; background: rgba(30,36,44,.9); border: 1px solid rgba(255,255,255,.3); }
+  #entry button.on { background: #1f6f86; border-color: #9fe6ff; color: #fff; } #entry button:disabled { opacity: .35; }
+  #entry #ego { background: #d9641a; border-color: #ffd9b0; color: #fff; flex: 2; } #entry p { margin: 6px 0; font-size: 12px; line-height: 1.35; opacity: .9; }
+  #flashfx { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 5; }
   #action { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%) skewX(-12deg); padding: 16px 30px; font-size: 18px; font-weight: bold; background: rgba(217,100,26,0.92); border: 2px solid #ffd9b0; color: #fff; box-shadow: 0 0 24px rgba(217,100,26,.6); display: none; animation: pulse 1s infinite; }
   #action:active { background: #fff; color: #d9641a; }
   @keyframes pulse { 50% { box-shadow: 0 0 44px rgba(255,160,80,.95); } }
@@ -69,10 +76,16 @@
   <div id="vig"></div>
   <div id="hint">Double-tap nearby cover to move<br>Hold to fire &middot; touch just past a hostile<br>&#x27F2; &#x27F3; rotate the view</div>
   <button id="action"></button>
+  <div id="entry"><h3>BREACH</h3>
+    <div class="row"><span>Entry</span><button data-m="charge">Charge</button><button data-m="pry">Pry bar</button></div>
+    <div class="row"><span>Throw in</span><button id="eflash">Flash <b>3</b></button><button id="esmoke">Smoke <b>3</b></button></div>
+    <p id="enote"></p><p>Tap a marked cover to choose where you go first.</p>
+    <div class="row"><button id="ecancel">Back</button><button id="ego">Breach</button></div></div>
   <div id="br"><div id="ammo"><b>40</b> / 40</div><button class="btn" id="reload">Reload</button><button class="btn" id="dodge">Dodge</button><button class="btn" id="nade">Frag <b>3</b></button><button class="btn" id="walkbtn">Free walk</button></div>
 </div>
 <div id="fade"></div>
-<div class="overlay" id="start"><h1>DROP<span>SHIP</span></h1><p>One full mission &middot; about five minutes<br>Fight room to room: double-tap nearby cover to bound to it &middot; hold to fire, touching just past a hostile<br>Dodge dives clear of grenades &middot; rotate the view top right &middot; then a highway chase from the door gun</p><button class="go" id="go">Deploy</button><p id="loading">Spinning up&hellip;</p></div>
+<div id="flashfx"></div>
+<div class="overlay" id="start"><h1>DROP<span>SHIP</span></h1><p>One full mission &middot; about five minutes<br>Breach each room, then double-tap nearby cover to bound to it &middot; hold to fire, touching just past a hostile<br>Dodge dives clear of grenades &middot; rotate the view top right &middot; then a highway chase from the door gun</p><button class="go" id="go">Deploy</button><p id="loading">Spinning up&hellip;</p></div>
 <div class="overlay" id="end"><h1 id="endT"></h1><p id="endP"></p><button class="go" id="again">Redeploy</button></div>
 <div id="err"></div>
 <script type="module" src="/src/main.js"></script>

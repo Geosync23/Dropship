@@ -15,6 +15,7 @@ import { explode, updateGrenades, vibrate } from './combat.js';
 import { spawnRoomEnemies, updateMission, setFreeWalk, startAtRoom } from './mission.js';
 import { Chase } from './chase.js';
 import { ui } from './ui.js';
+import { updateEntry, resetEntry, setEntry, entryTap } from './entry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -51,19 +52,18 @@ function newGame(quick, startAt) {
   };
   G.onPlayerDead = () => { S.endT = 2.2; S.slowT = 1.5; S.slowScale = 0.3; ui.clearAction(); };
   G.startChase = startChase;
-  G.director = new Director(); G.player = new Player(); G.player.ch.root.visible = false;
+  G.director = new Director(); G.player = new Player(); G.player.ch.root.visible = false; resetEntry();
   Object.assign(S, { phase: 'intro', step: 0, t: 0, endT: -1, quick, stopT: 0, slowT: 0, room: 0, roomLive: false, nextT: 0, obj: null, objAction: null, hasAsset: false, cs: 0, ct: 0, tv: 0, boardAsk: false, fading: false, dog: null, truck: null, dist: 0, camRot: 0, camRotCur: 0 });
   if (!startAt) S.t0 = performance.now();
   ui.combatHud(false); ui.clearAction(); $('end').style.display = 'none';
   window.__G = G; window.__S = S; window.__dbg = { coverUnder, pixelHit, startChase, aimAt, solveAim, renderer, composer, raycast, losClear, stalemate };
   if (MODE === 'room') { // one bay, one trooper, already inside and behind the first cover
     buildRoom(0); spawnRoomEnemies(0); const P = G.player; S.phase = 'rooms'; S.room = 0; S.checkpoint = 'solo'; S.t0 = performance.now(); P.control = true; P.ch.root.visible = true;
-    let best = null, bd = 1e9; for (const cv of G.covers) { if (cv.wall || cv.room !== 0) continue; for (const sl of cv.slots) { if (sl.normal.x < 0.5 || sl.occupant) continue; const d = Math.hypot(sl.pos.x + 10, sl.pos.z - 2); if (d < bd) { bd = d; best = sl; } } }
-    if (best) { P.slot = best; best.occupant = P; P.ch.pos.copy(best.pos); P.inCover = true; P.ch.yaw = Math.PI / 2; } else P.ch.pos.set(-10.5, 0, 0);
-    ui.combatHud(true); ui.objective('Clear the bay'); focus.copy(P.ch.pos); ui.banner('BAY 4', 'Hold to fire · double-tap nearby cover to move', 3.5); return; }
+    P.ch.pos.set(-17, 0, 1.5); P.ch.yaw = Math.PI / 2; setEntry(G.doorW, 0); S.entryObjective = 'Clear the bay';
+    ui.combatHud(true); ui.objective('Breach Bay 4'); focus.copy(P.ch.pos); ui.banner('BAY 4', 'Stack up on the door and plan the breach', 3.5); return; }
   if (startAt === 'chase') { startChase(); return; }
   if (startAt && startAt.startsWith('room')) { startAtRoom(+startAt.slice(4)); ui.combatHud(true); focus.copy(G.player.ch.pos); return; }
-  buildRoom(0); spawnRoomEnemies(0);
+  buildRoom(0); spawnRoomEnemies(0); setEntry(G.doorW, 0); S.entryObjective = 'Clear the loading bay';
   G.ship = new Dropship(quick);
   ui.objective('Insertion');
   if (!quick) ui.banner('SECTOR 9', 'Kessler freight compound · 17:42', 3.5);
@@ -94,7 +94,7 @@ function updateIntro(dt) {
     if (d >= 1) {
       S.step = 7; ch.pos.y = 0; ch.pose = 'normal'; P.control = true; ch.crouchT = 0.8; ship.leave();
       G.fx.dust(ch.pos, 14, 0.5, 3.5, 1.6, 0.58, 0.4); audio.thud(1.4); G.fx.shake(0.3); vibrate(30);
-      S.phase = 'rooms'; ui.combatHud(true); ui.objective('Clear the loading bay'); ui.banner('BOOTS DOWN', 'Hostiles inside · double-tap nearby cover to move to it', 3.5);
+      S.phase = 'rooms'; ui.combatHud(true); ui.objective('Breach the loading bay'); ui.banner('BOOTS DOWN', 'Hostiles inside · stack up on the door', 3.5);
     }
   }
 }
@@ -114,10 +114,11 @@ function updateCamera(rdt) {
     else if (S.phase === 'ambush' && S.cs === 2 && S.truck) { _b.copy(P.ch.pos).lerp(S.truck.g.position, 0.35); _b.y = 0.8; }
     else {
       _b.copy(P.dead ? P.ch.parts.torso.mesh.position : P.ch.pos); _b.y = 0.8;
-      const live = G.enemies.filter((e) => !e.dead && e.state !== 'wait');
+      const live = G.enemies.filter((e) => !e.dead && e.state !== 'wait' && !e.hidden);
       if (live.length && !P.dead) { _c.set(0, 0, 0); for (const e of live) _c.add(e.ch.pos); _c.multiplyScalar(1 / live.length); _c.y = 0.8; _b.lerp(_c, 0.4); }
       const sep = live.length && !P.dead ? Math.hypot(_c.x - P.ch.pos.x, _c.z - P.ch.pos.z) : 10;
       dist *= clamp(0.62 + sep * 0.024, 0.7, 1.05);
+      if (S.focusOverride) { _b.lerp(S.focusOverride, 0.7); dist *= 1.05; } // planning a breach: look at the door and the room beyond it
     }
     S.dist = damp(S.dist || dist, dist, 2, rdt); dist = S.dist;
     focus.lerp(_b, 1 - Math.exp(-2.6 * rdt));
@@ -201,18 +202,20 @@ function canBound(cu) {
 function down(e) {
   const P = G.player; if (!P || !P.control || P.dead) return null;
   const x = e.clientX, y = e.clientY, now = performance.now();
+  if (S.entry && S.entry.stage === 'plan') { entryTap(x, y); return null; }
+  const running = P.onRun();
   if (G.nadeMode) { G.nadeMode = false; setRay(x, y); const gp = groundPoint(_d); if (gp) P.grenade(gp); return null; }
   if (P.gunner) { aimAt(x, y, false); return { mode: 'fire', t: 0 }; }
   // Moving is a double-tap on nearby cover, and it happens at once. Cover that is far away, or that hostiles are using, is a
   // target, not a destination: taps on it shoot. Holding always shoots.
-  const ph = P.inCover ? pixelHit(x, y) : null, cu = ph && ph.info.type === 'char' ? null : coverUnder(x, y);
+  const ph = P.inCover || running ? pixelHit(x, y) : null, cu = ph && ph.info.type === 'char' ? null : coverUnder(x, y);
   if (cu && !(P.inCover && P.slot && cu.cover === P.slot.cover)) {
     const v = canBound(cu);
-    if (v.ok) { const p = { mode: 'ask', x, y, cu, t: 0 }; if (P.inCover) p.timer = setTimeout(() => { if (p.mode === 'ask') { p.mode = 'fire'; aimAt(p.x, p.y, false); } }, 240); return p; }
+    if (v.ok) { const p = { mode: 'ask', x, y, cu, t: 0 }; if (P.inCover || running) p.timer = setTimeout(() => { if (p.mode === 'ask') { p.mode = 'fire'; aimAt(p.x, p.y, false); } }, 240); return p; }
     if (v.why === 'far') { if (farTap.cover === cu.cover && now - farTap.t < (S.tapWindow || 550)) ui.toast('Too far for one bound — move to closer cover first', 2); farTap = { cover: cu.cover, t: now }; }
-    if (!P.inCover) { if (v.why === 'hostile') ui.toast('Hostiles are on that cover', 1.6); return null; }
+    if (!P.inCover && !running) { if (v.why === 'hostile') ui.toast('Hostiles are on that cover', 1.6); return null; }
   }
-  if (P.inCover) { aimAt(x, y, false); return { mode: 'fire', t: 0 }; }
+  if (P.inCover || running) { aimAt(x, y, false); return { mode: 'fire', t: 0 }; }
   if (G.freeWalk) { walkTo(x, y); return { mode: 'move', t: 0 }; }
   ui.toast(P.slot ? 'Moving to cover' : 'Double-tap nearby cover to move there', 1.6);
   return null;
@@ -221,8 +224,8 @@ function bindInput() {
   canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.init(); const p = down(e); if (p) pointers.set(e.pointerId, p); try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } });
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId); if (!p) return; const now = performance.now(), P = G.player;
-    if (p.mode === 'ask') { if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 26) return; clearTimeout(p.timer); if (!P.inCover) { p.mode = G.freeWalk ? 'move' : 'none'; return; } p.mode = 'fire'; }
-    if (p.mode === 'fire') { if (!P.inCover && !P.gunner) return; aimAt(e.clientX, e.clientY, true); return; }
+    if (p.mode === 'ask') { if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 26) return; clearTimeout(p.timer); if (!P.inCover && !P.onRun()) { p.mode = G.freeWalk ? 'move' : 'none'; return; } p.mode = 'fire'; }
+    if (p.mode === 'fire') { if (!P.inCover && !P.gunner && !P.onRun()) return; aimAt(e.clientX, e.clientY, true); return; }
     if (p.mode === 'move' && G.freeWalk && !P.slot && now - p.t > 90) { p.t = now; walkTo(e.clientX, e.clientY); }
   });
   const up = (e) => {
@@ -276,7 +279,7 @@ function update(dt, rdt) {
   if (S.phase === 'chase' || (S.phase === 'won' && G.chase)) G.chase.update(dt, rdt); else updateMission(dt);
   if (G.ship) G.ship.update(dt);
   P.update(dt);
-  stalemate(dt);
+  stalemate(dt); updateEntry(dt);
   for (const e of G.enemies) e.update(dt);
   for (const r of G.ragdolls) if (r.dead && !r.disposed) r.syncRagdoll();
   G.director.update(dt);
